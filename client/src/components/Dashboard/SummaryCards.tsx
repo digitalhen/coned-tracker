@@ -45,7 +45,7 @@ function StatCard({ label, value, subtitle, delta, color, icon }: StatCardProps)
         </div>
       </div>
       <div style={{ display: 'flex', alignItems: 'baseline' }}>
-        <span style={{ fontSize: '30px', fontWeight: 800, color: c.text, letterSpacing: '-0.025em' }}>
+        <span className="stat-value" style={{ fontSize: '30px', fontWeight: 800, color: c.text, letterSpacing: '-0.025em' }}>
           {typeof value === 'number' ? formatNumber(value) : value}
         </span>
         {delta !== undefined && <DeltaBadge value={delta} />}
@@ -64,7 +64,7 @@ export function SummaryCards() {
 
   if (!summary) {
     return (
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+      <div className="summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
         {[1, 2, 3, 4].map((i) => (
           <div key={i} className="glass-card p-5 animate-pulse">
             <div className="h-3 bg-white/5 rounded w-20 mb-4" />
@@ -78,7 +78,7 @@ export function SummaryCards() {
   const isStorm = summary.pageMode === 'STORM';
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
+    <div className="summary-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }}>
       <StatCard
         label="Customers Affected"
         value={summary.totalCustomersAffected}

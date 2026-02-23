@@ -2,7 +2,12 @@ import { useMemo } from 'react';
 import { useOutageStore } from '../../store/outageStore';
 import { getCrewStatusLabel } from '../../lib/formatters';
 
-export function Sidebar() {
+interface SidebarProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+export function Sidebar({ open, onClose }: SidebarProps) {
   const outages = useOutageStore((s) => s.outages);
   const filters = useOutageStore((s) => s.filters);
   const setFilters = useOutageStore((s) => s.setFilters);
@@ -76,19 +81,27 @@ export function Sidebar() {
     }`;
 
   return (
-    <aside style={{ width: '240px', minWidth: '240px', borderRight: '1px solid rgba(255,255,255,0.05)', background: '#060d1e', padding: '20px', display: 'flex', flexDirection: 'column', gap: '28px', overflowY: 'auto' }}>
+    <aside className={`sidebar-drawer ${open ? 'open' : ''}`} style={{ width: '240px', minWidth: '240px', borderRight: '1px solid rgba(255,255,255,0.05)', background: '#060d1e', padding: '20px', display: 'flex', flexDirection: 'column', gap: '28px', overflowY: 'auto' }}>
       <div className="flex items-center justify-between">
         <h2 className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
           Filters
         </h2>
-        {hasFilters && (
-          <button
-            onClick={clearAll}
-            className="text-[11px] font-medium text-blue-400/70 hover:text-blue-400 transition-colors"
-          >
-            Reset
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {hasFilters && (
+            <button
+              onClick={clearAll}
+              className="text-[11px] font-medium text-blue-400/70 hover:text-blue-400 transition-colors"
+            >
+              Reset
+            </button>
+          )}
+          <button className="sidebar-close-btn" onClick={onClose} aria-label="Close sidebar">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
           </button>
-        )}
+        </div>
       </div>
 
       {/* Cause filter */}
