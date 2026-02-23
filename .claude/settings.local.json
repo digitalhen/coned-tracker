@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(tail:*)",
+      "Bash(head:*)",
+      "Bash(cd /c/Users/henry/Documents/Code/coned-tracker/server && npx tsc --noEmit 2>&1)",
+      "Bash(cd /c/Users/henry/Documents/Code/coned-tracker/client && npx tsc --noEmit 2>&1)",
+      "Bash(cd /c/Users/henry/Documents/Code/coned-tracker/client && npm run build 2>&1)",
+      "Bash(true:*)",
+      "Bash(cd /c/Users/henry/Documents/Code/coned-tracker/server && npx tsx src/index.ts 2>&1)",
+      "Bash(npx kill-port 3001)",
+      "Bash(lsof -ti:3001)",
+      "Bash(xargs kill -9)",
+      "Bash(netstat -ano)",
+      "Bash(xargs -I {} taskkill //PID {} //F)",
+      "Bash(curl:*)",
+      "Bash(cd /c/Users/henry/Documents/Code/coned-tracker/client && npm run dev 2>&1)"
+    ]
+  }
+}
