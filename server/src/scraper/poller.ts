@@ -106,11 +106,11 @@ async function poll(): Promise<void> {
   }
 
   // Store in database
-  const snapshotId = insertSnapshot(summary, JSON.stringify(summary));
-  insertOutages(snapshotId, outages);
+  const snapshotId = await insertSnapshot(summary, JSON.stringify(summary));
+  await insertOutages(snapshotId, outages);
 
   // Track outage lifecycle
-  const tracking = updateOutageTracking(outages, summary.timestamp);
+  const tracking = await updateOutageTracking(outages, summary.timestamp);
 
   // Update state
   lastDirectory = directory;

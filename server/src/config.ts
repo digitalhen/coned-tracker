@@ -11,7 +11,7 @@ export const config = {
   pollIntervalMs: parseInt(process.env.POLL_INTERVAL_MS || '60000', 10),
   maxConcurrentTileRequests: parseInt(process.env.MAX_CONCURRENT_TILE_REQUESTS || '10', 10),
   tileRequestDelayMs: parseInt(process.env.TILE_REQUEST_DELAY_MS || '100', 10),
-  dbPath: path.resolve(__dirname, '..', process.env.DB_PATH || '../server/data/outages.sqlite'),
+  databaseUrl: process.env.DATABASE_URL || 'postgresql://localhost:5432/coned_tracker',
   port: parseInt(process.env.PORT || '3001', 10),
 } as const;
 

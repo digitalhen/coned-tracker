@@ -5,7 +5,7 @@ import { Server } from 'socket.io';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { config } from './config.js';
-import { initDatabase, startAutoSave, saveDatabase, stopAutoSave } from './db/database.js';
+import { initDatabase, closeDatabase } from './db/database.js';
 import { router } from './api/routes.js';
 import { setupWebSocket } from './api/websocket.js';
 import { startPolling, stopPolling } from './scraper/poller.js';
@@ -16,7 +16,6 @@ async function main() {
   // Initialize database
   console.log('[Server] Initializing database...');
   await initDatabase();
-  startAutoSave();
 
   // Create Express app
   const app = express();
@@ -24,7 +23,7 @@ async function main() {
 
   // CORS
   app.use(cors({
-    origin: ['http://localhost:3000', 'http://localhost:5173'],
+    origin: true,
     credentials: true,
   }));
 
@@ -47,7 +46,7 @@ async function main() {
   // WebSocket
   const io = new Server(httpServer, {
     cors: {
-      origin: ['http://localhost:3000', 'http://localhost:5173'],
+      origin: true,
       methods: ['GET', 'POST'],
     },
   });
@@ -63,11 +62,10 @@ async function main() {
   });
 
   // Graceful shutdown
-  const shutdown = () => {
+  const shutdown = async () => {
     console.log('[Server] Shutting down...');
     stopPolling();
-    stopAutoSave();
-    saveDatabase();
+    await closeDatabase();
     httpServer.close();
     process.exit(0);
   };

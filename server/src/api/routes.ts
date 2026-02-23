@@ -5,7 +5,7 @@ import { getLastSnapshot } from '../scraper/poller.js';
 export const router = Router();
 
 // Latest snapshot (live data from poller, falls back to DB)
-router.get('/api/current', (_req, res) => {
+router.get('/api/current', async (_req, res) => {
   const live = getLastSnapshot();
   if (live) {
     return res.json({
@@ -15,7 +15,7 @@ router.get('/api/current', (_req, res) => {
     });
   }
 
-  const stored = getLatestSnapshot();
+  const stored = await getLatestSnapshot();
   if (stored) {
     return res.json({
       summary: stored.summary,
@@ -28,16 +28,16 @@ router.get('/api/current', (_req, res) => {
 });
 
 // Historical summary data for charts
-router.get('/api/history', (req, res) => {
+router.get('/api/history', async (req, res) => {
   const hours = parseInt(req.query.hours as string, 10) || 24;
   const clamped = Math.min(Math.max(hours, 1), 720); // 1h to 30d
-  const history = getHistory(clamped);
+  const history = await getHistory(clamped);
   res.json(history);
 });
 
 // Single outage lifecycle
-router.get('/api/outage/:id', (req, res) => {
-  const tracking = getOutageById(req.params.id);
+router.get('/api/outage/:id', async (req, res) => {
+  const tracking = await getOutageById(req.params.id);
   if (!tracking) {
     return res.status(404).json({ error: 'Outage not found' });
   }
@@ -45,9 +45,12 @@ router.get('/api/outage/:id', (req, res) => {
 });
 
 // Filterable list of current outages
-router.get('/api/outages', (_req, res) => {
+router.get('/api/outages', async (_req, res) => {
   const live = getLastSnapshot();
-  const snapshot = live || getLatestSnapshot();
+  let snapshot: { outages: any[] } | null = live;
+  if (!snapshot) {
+    snapshot = await getLatestSnapshot();
+  }
 
   if (!snapshot) {
     return res.json([]);
@@ -60,21 +63,21 @@ router.get('/api/outages', (_req, res) => {
   const minCustomers = parseInt(_req.query.minCustomers as string, 10);
 
   if (cause) {
-    outages = outages.filter(o => o.cause === cause);
+    outages = outages.filter((o: any) => o.cause === cause);
   }
   if (status) {
-    outages = outages.filter(o => o.crewStatus === status);
+    outages = outages.filter((o: any) => o.crewStatus === status);
   }
   if (!isNaN(minCustomers)) {
-    outages = outages.filter(o => o.customersAffected >= minCustomers);
+    outages = outages.filter((o: any) => o.customersAffected >= minCustomers);
   }
 
   res.json(outages);
 });
 
 // Aggregate statistics
-router.get('/api/stats', (_req, res) => {
-  const stats = getAggregateStats();
+router.get('/api/stats', async (_req, res) => {
+  const stats = await getAggregateStats();
   res.json(stats);
 });
 
