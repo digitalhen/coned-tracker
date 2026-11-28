@@ -4,11 +4,10 @@ import { DISTRICTS, findDistrict } from '../../lib/districts.ts';
 import { BOROUGHS } from '../../lib/names.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen } from '../../lib/time.ts';
 import { FIN, live, recentHours, UTILITY_NAME } from '../../stats/stats.ts';
-import { hoursChart } from '../charts.ts';
 import { fmtN, html, plural } from '../html.ts';
 import { layout } from '../layout.ts';
 import { crewWord } from './check.ts';
-import { areaTable, shareBar } from './parts.ts';
+import { areaTable, chartWidget, shareBar } from './parts.ts';
 
 export function regionBounds(region: string): number[] | null {
   let ds = [] as typeof DISTRICTS.cb;
@@ -78,7 +77,7 @@ export async function livePage(req: Request): Promise<string> {
           ${areaTable(L.regions, util, (r) => `/live?region=${encodeURIComponent(r)}${util !== 'all' ? `&u=${util}` : ''}`)}
         </section>`}
         <section class="card">${shareBar(day ? `/live?day=${day}` : '/live', day ? `Power outages on ${day} in New York` : 'Live map of power outages in NYC, Westchester and Long Island')}</section>
-        <section class="card"><div class="head"><h2>Last 48 hours</h2><span class="lbl">Con Edison</span></div>${hoursChart(recent, { height: 150 })}</section>
+        <section class="card">${chartWidget({ title: 'Customers out', layers: util === 'pseg' ? ['pseg'] : util === 'coned' ? ['coned', 'usual'] : ['coned', 'pseg', 'usual'] })}<a class="small" href="/charts">Open the full chart →</a></section>
       </div>
     </div>
     ${day ? '' : html`<section class="card">
@@ -93,6 +92,6 @@ export async function livePage(req: Request): Promise<string> {
   return layout({
     title: day ? `Outages on ${day} · powerback` : `Live outage map: ${fmtN(L.custOut)} customers out · powerback`,
     description: 'Live map of power outages across New York City, Westchester and Long Island, from Con Edison and PSEG Long Island.',
-    path: '/live', updatedAt: L.at, stale: L.utilities.some((u) => u.stale), hero, body, maps: true, scripts: ['/static/map.js'], image: '/og/live.png', canonical: day ? `/live?day=${day}` : '/live',
+    path: '/live', updatedAt: L.at, stale: L.utilities.some((u) => u.stale), hero, body, maps: true, charts: true, scripts: ['/static/map.js'], image: '/og/live.png', canonical: day ? `/live?day=${day}` : '/live',
   });
 }

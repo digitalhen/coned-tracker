@@ -19,6 +19,8 @@ import { config } from '../config.ts';
 import { ogRoutes } from './ogroutes.ts';
 import { REGION_PAGES, regionPage } from './views/region.ts';
 import { llmsTxt } from './views/llms.ts';
+import { RANGES, series } from '../stats/series.ts';
+import { chartsPage } from './views/charts.ts';
 import { layout } from './layout.ts';
 import { html } from './html.ts';
 
@@ -103,6 +105,11 @@ export function createApp() {
   app.get('/api/explore-geo.json', route(async (req, res) => {
     res.set('Cache-Control', 'public, max-age=86400').json(await exploreGeometry(geoOf(req.query.geo)));
   }));
+  app.get('/charts', page((req) => chartsPage(req)));
+  app.get('/api/series.json', route(async (req, res) => {
+    const range = typeof req.query.range === 'string' && req.query.range in RANGES ? req.query.range : '2d';
+    res.set('Cache-Control', 'public, max-age=60').json(await series(range));
+  }));
   app.get('/outages/:slug', page((req) => regionPage(req.params.slug)));
   app.get('/outages', (_req, res) => res.redirect(301, '/live'));
   ogRoutes(app);
@@ -114,7 +121,7 @@ export function createApp() {
     const today = new Date().toISOString().slice(0, 10);
     const u = (path: string, freq: string, pri: number) => ({ path, freq, pri });
     const urls = [u('/', 'always', 1), u('/live', 'always', 0.9), ...REGION_PAGES.map((r) => u(`/outages/${r.slug}`, 'always', 0.9)),
-      u('/hotspots', 'daily', 0.8), u('/insights', 'daily', 0.8), u('/explore', 'weekly', 0.6), u('/areas', 'daily', 0.6), u('/watch', 'monthly', 0.5), u('/about', 'monthly', 0.4),
+      u('/hotspots', 'daily', 0.8), u('/insights', 'daily', 0.8), u('/explore', 'weekly', 0.6), u('/charts', 'hourly', 0.7), u('/areas', 'daily', 0.6), u('/watch', 'monthly', 0.5), u('/about', 'monthly', 0.4),
       ...LAYERS.map((l) => u(`/areas?by=${l.key}`, 'daily', 0.4)),
       ...LAYERS.flatMap((l) => DISTRICTS[l.key].map((d) => u(`/area/${l.key}/${encodeURIComponent(d.id)}`, 'daily', 0.6)))];
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((x) =>

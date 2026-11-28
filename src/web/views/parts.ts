@@ -53,3 +53,27 @@ export function shareBar(path: string, text: string): Html {
     <button type="button" class="share-b" data-copy="${url}">Copy link</button>
     ${links.map(([n, h]) => html`<a class="share-b" href="${h}" target="_blank" rel="noopener">${n}</a>`)}</div>`;
 }
+
+const RANGE_BTNS: [string, string][] = [['1d', '1D'], ['2d', '2D'], ['7d', '1W'], ['1m', '1M'], ['3m', '3M'], ['1y', '1Y'], ['all', 'All']];
+export const LAYER_GROUPS: { title: string; items: [string, string][] }[] = [
+  { title: 'Outages', items: [['coned', 'Con Edison customers out'], ['pseg', 'PSEG Long Island customers out'], ['usual', 'Usual level (Con Edison)'], ['outages', 'Number of outages']] },
+  { title: 'Weather', items: [['temp', 'Temperature'], ['feels', 'Feels like'], ['precip', 'Rain'], ['snow', 'Snow'], ['gust', 'Wind gusts']] },
+  { title: 'Grid', items: [['load_nyc', 'NYC electricity demand'], ['load_li', 'Long Island demand']] },
+];
+
+/** Interactive time-series chart (public/chart.js + uPlot). */
+export function chartWidget(o: { range?: string; layers?: string[]; full?: boolean; bands?: boolean; title?: string } = {}): Html {
+  const range = o.range ?? '2d', layers = o.layers ?? ['coned', 'usual'];
+  return html`<div class="chartbox" data-chart data-range="${range}" data-layers="${layers.join(',')}" ${o.full ? html`data-full` : ''} ${o.bands ? html`data-show-bands` : ''}>
+    <div class="head" style="margin-bottom:6px">
+      ${o.title ? html`<span class="lbl">${o.title}</span>` : html`<span></span>`}
+      <nav class="seg seg-sm" aria-label="Time range">${RANGE_BTNS.map(([k, l]) => html`<button type="button" data-range-btn="${k}" aria-pressed="${k === range}">${l}</button>`)}</nav>
+    </div>
+    <div class="plot" data-plot></div>
+    <div class="chart-legend" data-legend></div>
+    ${o.full ? html`<div class="layer-groups">${LAYER_GROUPS.map((g) => html`<fieldset><legend class="lbl">${g.title}</legend>${g.items.map(([k, l]) => html`<label><input type="checkbox" data-layer="${k}"> ${l}</label>`)}</fieldset>`)}
+      <fieldset><legend class="lbl">Events</legend><label><input type="checkbox" data-bandtoggle> Weather warnings and storm mode</label></fieldset></div>` : ''}
+    <div class="chart-bands small" data-bands></div>
+    <p class="small muted chart-hint">Hover for values. Drag across the chart to zoom in; double-click to reset.</p>
+  </div>`;
+}

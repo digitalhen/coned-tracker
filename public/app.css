@@ -216,7 +216,7 @@ footer nav { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
   .tabbar { display: grid; }
   body { padding-bottom: 64px; }
 }
-.tabbar { display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; grid-template-columns: repeat(5, 1fr); background: var(--hdr); border-top: 1px solid var(--hdr-line); padding-bottom: env(safe-area-inset-bottom); }
+.tabbar { display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 30; grid-template-columns: repeat(6, 1fr); background: var(--hdr); border-top: 1px solid var(--hdr-line); padding-bottom: env(safe-area-inset-bottom); }
 .tabbar a { color: var(--hdr-muted); text-decoration: none; font-size: 11px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 9px 0 8px; }
 .tabbar a[aria-current="page"] { color: var(--brand); }
 .tabbar svg { width: 20px; height: 20px; }
@@ -319,3 +319,22 @@ footer nav { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
 .faq:last-child { border-bottom: 0; }
 .faq summary { cursor: pointer; font-weight: 600; font-size: 15px; }
 .faq p { margin-top: 8px; font-size: 14px; }
+
+/* Interactive charts (uPlot) */
+.chartbox { display: flex; flex-direction: column; gap: 4px; }
+.seg-sm button { height: 28px; padding: 0 9px; font-size: 13px; }
+.plot { width: 100%; min-height: 200px; }
+.plot.loading { opacity: .5; }
+.uplot, .uplot * { font-family: inherit; }
+.chart-legend .u-legend { font-size: 12px; text-align: left; margin: 0; }
+.chart-legend .u-legend tr { margin-right: 10px; }
+.chart-legend .u-legend th { font-weight: 500; color: var(--ink-soft); }
+.chart-legend .u-legend td { font-variant-numeric: tabular-nums; font-weight: 600; }
+.chart-legend .u-legend .u-marker { border-radius: 2px; }
+.u-select { background: rgba(29, 91, 214, .12); }
+.chart-hint { margin-top: 2px; }
+.layer-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px 16px; margin-top: 8px; }
+.layer-groups fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.layer-groups label { font-size: 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.layer-groups input { width: 16px; height: 16px; accent-color: var(--hdr); }
+.bandlist { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink-soft); }

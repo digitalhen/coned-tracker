@@ -43,6 +43,10 @@ export function ogRoutes(app: Express) {
     const x = sh[4].rate / sh[0].rate;
     return { key: 'insights', ttl: 3600_000, card: { kicker: 'Insights', title: 'Who loses power in New York, and why: housing, income, race, vote and heat', big: `${x.toFixed(0)}×`, bigLabel: 'more outages in neighborhoods of houses than of apartments' } };
   });
+  r('/og/charts.png', async () => {
+    const L = await live();
+    return { key: 'charts', ttl: 30 * 60_000, card: { kicker: 'Charts', title: 'Power outages vs heat, storms and grid demand', big: fmtN(L.custOut), bigLabel: 'customers out right now', lines: ['Temperature · rain · wind · NYISO demand · NWS warnings'] } };
+  });
   r('/og/explore.png', async () => {
     const T = await tractRows();
     return { key: 'explore', ttl: 3600_000, card: { kicker: 'Data explorer', title: 'Compare power outages with income, housing, race and the 2024 vote', big: fmtN(T.rows.length), bigLabel: 'census tracts to explore' } };

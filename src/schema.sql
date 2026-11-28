@@ -159,3 +159,16 @@ CREATE TABLE IF NOT EXISTS pb_weather (
   forecast   BOOLEAN NOT NULL DEFAULT false,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Chart layers.
+CREATE TABLE IF NOT EXISTS pb_weather_hourly (
+  ts TIMESTAMPTZ PRIMARY KEY, temp_f REAL, feels_f REAL, precip_in REAL, snow_in REAL, gust_mph REAL, forecast BOOLEAN NOT NULL DEFAULT false
+);
+CREATE TABLE IF NOT EXISTS pb_load (
+  ts TIMESTAMPTZ NOT NULL, zone TEXT NOT NULL, mw REAL NOT NULL, PRIMARY KEY (ts, zone)
+);
+CREATE TABLE IF NOT EXISTS pb_alerts (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, phenomena TEXT NOT NULL, significance TEXT NOT NULL, kind TEXT NOT NULL,
+  starts TIMESTAMPTZ NOT NULL, ends TIMESTAMPTZ NOT NULL, ugcs TEXT[] NOT NULL
+);
+CREATE INDEX IF NOT EXISTS pb_alerts_time ON pb_alerts (starts, ends);

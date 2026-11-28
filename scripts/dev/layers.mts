@@ -1,0 +1,10 @@
+import { pool, q, migrate } from '../../src/db.ts';
+import { refreshAlerts, refreshLoad, refreshWeatherHourly } from '../../src/ingest/layers.ts';
+await migrate();
+const t = Date.now();
+await refreshWeatherHourly(); console.log('weather', Date.now() - t);
+console.log('alerts', await refreshAlerts());
+await refreshLoad(); console.log('load', Date.now() - t);
+console.log(await q(`SELECT (SELECT count(*) FROM pb_weather_hourly) w, (SELECT count(*) FROM pb_load) l, (SELECT min(ts) FROM pb_load) lmin, (SELECT max(ts) FROM pb_load) lmax, (SELECT count(*) FROM pb_alerts) a`));
+console.log(await q(`SELECT name, count(*) FROM pb_alerts GROUP BY 1 ORDER BY 2 DESC`));
+await pool.end();

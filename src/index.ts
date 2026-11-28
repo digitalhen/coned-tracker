@@ -16,6 +16,8 @@ async function main() {
     startPoller();
     const { startWeather } = await import('./ingest/weather.ts');
     startWeather();
+    const { startLayers } = await import('./ingest/layers.ts');
+    startLayers();
   }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

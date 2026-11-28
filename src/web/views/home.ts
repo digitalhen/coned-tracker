@@ -1,11 +1,10 @@
 import { biggestDays, headline, hourOfWeek, live, recentHours, usualByHourOfWeek } from '../../stats/stats.ts';
-import { hoursChart } from '../charts.ts';
 import { weatherModel } from '../../stats/model.ts';
 import { outlookStrip } from './insights.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen, nyParts } from '../../lib/time.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
-import { areaTable, searchForm, shareBar } from './parts.ts';
+import { areaTable, chartWidget, searchForm, shareBar } from './parts.ts';
 import { slugForRegion } from './region.ts';
 
 const DAYPART = (h: number) => (h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night');
@@ -44,7 +43,7 @@ export async function homePage(): Promise<string> {
         ${u > 0 ? html`<span class="chip ${diff > u * 0.25 ? 'warn' : diff < -u * 0.25 ? 'good' : 'info'}">Con Edison ${diff >= 0 ? '▲ +' : '▼ '}${fmtN(diff)} vs a usual ${DAYNAME[p.wd]} ${DAYPART(p.h)}</span>` : ''}
         ${L.storm ? html`<span class="chip bad">Storm mode declared</span>` : html`<span class="chip info">Normal conditions, no storm declared</span>`}
       </div>
-      <div style="margin-top:6px"><div class="lbl" style="margin-bottom:6px">Con Edison · last 48 hours</div>${hoursChart(recent)}</div>
+      <div style="margin-top:6px">${chartWidget({ title: 'Customers out', layers: ['coned', 'pseg', 'usual'] })}<a class="small" href="/charts">Add weather, storms and grid demand →</a></div>
       <a href="/live" style="font-weight:600;font-size:14px">See them on the live map →</a>
     </section>
     <section class="card">
@@ -97,7 +96,7 @@ export async function homePage(): Promise<string> {
   return layout({
     title: 'powerback · Is your power out? Live outages for NYC, Westchester and Long Island',
     description: `${fmtN(L.custOut)} customers are without power right now. Check your address, see crew status and when power is likely to be back.`,
-    path: '/', image: '/og/home.png', jsonld: [{ '@type': 'FAQPage', mainEntity: homeFaq(L, H).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }], updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, scripts: ['/static/map.js'],
+    path: '/', image: '/og/home.png', jsonld: [{ '@type': 'FAQPage', mainEntity: homeFaq(L, H).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }], updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, charts: true, scripts: ['/static/map.js'],
   });
 }
 
