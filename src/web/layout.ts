@@ -1,6 +1,7 @@
 import { config } from '../config.ts';
 import { fmtTime } from '../lib/time.ts';
 import { html, raw, type Html } from './html.ts';
+import { v } from './assets.ts';
 
 export const LOGO = raw(`<svg width="22" height="26" viewBox="0 0 22 26" aria-hidden="true"><path d="M11 1.5a8.5 8.5 0 0 0-5 15.4V20h10v-3.1A8.5 8.5 0 0 0 11 1.5z" fill="none" stroke="#F7D44C" stroke-width="1.8" stroke-linejoin="round"/><path d="M3.2 12.5a8.5 8.5 0 0 0 2.8 4.4V20h10v-3.1a8.5 8.5 0 0 0 2.8-4.4z" fill="#F7D44C"/><path d="M7.5 23h7M8.7 25.2h4.6" stroke="#F7D44C" stroke-width="1.8" stroke-linecap="round"/></svg>`);
 
@@ -44,7 +45,7 @@ ${p.noindex ? raw('<meta name="robots" content="noindex">') : ''}
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wdth,wght@75..100,400..700&display=swap" rel="stylesheet">
 ${p.maps ? raw('<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">') : ''}
-<link rel="stylesheet" href="/static/app.css?v=${process.env.BUILD_ID ?? 'dev'}">
+<link rel="stylesheet" href="/static/app.css?v=${v('app.css')}">
 </head>
 <body>
 <header class="hdr">
@@ -64,8 +65,8 @@ ${p.body}
 </footer>
 <nav class="tabbar" aria-label="Main">${NAV.map((n) => html`<a href="${n.href}" ${active(n.href) ? raw('aria-current="page"') : ''}><svg viewBox="0 0 20 20" aria-hidden="true">${raw(n.icon)}</svg>${n.label}</a>`)}</nav>
 ${p.maps ? raw('<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>') : ''}
-<script src="/static/app.js?v=${process.env.BUILD_ID ?? 'dev'}" defer></script>
-${(p.scripts ?? []).map((s) => html`<script src="${s}?v=${process.env.BUILD_ID ?? 'dev'}" defer></script>`)}
+<script src="/static/app.js?v=${v('app.js')}" defer></script>
+${(p.scripts ?? []).map((s) => html`<script src="${s}?v=${v(s.replace('/static/', ''))}" defer></script>`)}
 ${dev ? raw(`<script>(function(){var es=new EventSource('/__dev');es.onerror=function(){es.close();var t=setInterval(function(){fetch('/__dev/ping').then(function(r){if(r.ok){clearInterval(t);location.reload()}}).catch(function(){})},700)}})()</script>`) : ''}
 </body>
 </html>`.s;
