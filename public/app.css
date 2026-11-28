@@ -36,6 +36,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--ink);
@@ -308,3 +309,13 @@ footer nav { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
   .hero-text .search { margin-top: 14px; }
   .hero-text .search label { display: none; }
 }
+
+/* Share bar and FAQ */
+.share { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.share .lbl { margin-right: 4px; }
+.share-b { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--card); color: var(--ink); text-decoration: none; cursor: pointer; }
+.share-b:hover { background: var(--soft); }
+.faq { border-bottom: 1px solid var(--border-soft); padding: 10px 0; }
+.faq:last-child { border-bottom: 0; }
+.faq summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.faq p { margin-top: 8px; font-size: 14px; }

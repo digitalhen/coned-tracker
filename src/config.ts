@@ -8,14 +8,9 @@ export const config = {
   siteName: process.env.SITE_NAME || 'powerback',
   // An outage that disappears and reappears at the same place within this gap is the same outage.
   episodeGapMs: 45 * 60_000,
-  vapidPublic: process.env.VAPID_PUBLIC_KEY || '',
-  vapidPrivate: process.env.VAPID_PRIVATE_KEY || '',
-  vapidSubject: process.env.VAPID_SUBJECT || 'mailto:alerts@example.com',
-  twilioSid: process.env.TWILIO_ACCOUNT_SID || '',
-  twilioToken: process.env.TWILIO_AUTH_TOKEN || '',
-  twilioFrom: process.env.TWILIO_FROM || '',
-  resendKey: process.env.RESEND_API_KEY || '',
-  emailFrom: process.env.EMAIL_FROM || '',
+  smtpUrl: process.env.SMTP_URL || '',
+  mailFrom: process.env.MAIL_FROM || 'powerback <noreply@cleartextlabs.com>',
+  mailReplyTo: process.env.MAIL_REPLY_TO || '',
 };
 
 export const UA = 'Mozilla/5.0 (compatible; powerback/2.0; outage tracker)';

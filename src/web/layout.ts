@@ -24,7 +24,24 @@ export type Page = {
   scripts?: string[];
   maps?: boolean;
   noindex?: boolean;
+  image?: string;       // social preview image path, e.g. /og/area/cb/311.png
+  imageAlt?: string;
+  ogType?: 'website' | 'article';
+  canonical?: string;   // path (with query if it matters) when it differs from `path`
+  jsonld?: object[];    // page-specific structured data
+  crumbs?: { name: string; path: string }[];
 };
+
+const ORG = { '@type': 'Organization', '@id': `${config.siteUrl}/#org`, name: config.siteName, url: config.siteUrl + '/', logo: `${config.siteUrl}/static/icon-512.png`,
+  description: 'Independent tracker of power outages in New York City, Westchester and Long Island, built from Con Edison and PSEG Long Island outage maps.' };
+const SITE = { '@type': 'WebSite', '@id': `${config.siteUrl}/#site`, name: config.siteName, url: config.siteUrl + '/', publisher: { '@id': `${config.siteUrl}/#org` }, inLanguage: 'en-US',
+  potentialAction: { '@type': 'SearchAction', target: { '@type': 'EntryPoint', urlTemplate: `${config.siteUrl}/check?q={address}` }, 'query-input': 'required name=address' } };
+
+function ld(p: Page): string {
+  const graph: object[] = [ORG, SITE, ...(p.jsonld ?? [])];
+  if (p.crumbs?.length) graph.push({ '@type': 'BreadcrumbList', itemListElement: [{ name: 'Home', path: '/' }, ...p.crumbs].map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.name, item: config.siteUrl + c.path })) });
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph }).replace(/</g, '\\u003c');
+}
 
 export function layout(p: Page): string {
   const active = (href: string) => (href === '/' ? p.path === '/' || p.path.startsWith('/check') : p.path.startsWith(href));
@@ -35,9 +52,22 @@ export function layout(p: Page): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${p.title}</title>
 ${p.description ? html`<meta name="description" content="${p.description}">` : ''}
+<link rel="canonical" href="${config.siteUrl + (p.canonical ?? p.path)}">
+<meta property="og:site_name" content="${config.siteName}">
+<meta property="og:type" content="${p.ogType ?? 'website'}">
+<meta property="og:url" content="${config.siteUrl + (p.canonical ?? p.path)}">
 <meta property="og:title" content="${p.title}">
 ${p.description ? html`<meta property="og:description" content="${p.description}">` : ''}
-<link rel="canonical" href="${config.siteUrl + p.path}">
+<meta property="og:image" content="${config.siteUrl + (p.image ?? '/og/home.png')}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${p.imageAlt ?? p.title}">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${p.title}">
+${p.description ? html`<meta name="twitter:description" content="${p.description}">` : ''}
+<meta name="twitter:image" content="${config.siteUrl + (p.image ?? '/og/home.png')}">
+<link rel="apple-touch-icon" href="/static/icon-192.png">
+<script type="application/ld+json">${raw(ld(p))}</script>
 ${p.noindex ? raw('<meta name="robots" content="noindex">') : ''}
 <meta name="theme-color" content="#15171C">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">

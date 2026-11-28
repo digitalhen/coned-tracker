@@ -53,5 +53,5 @@ export async function explorePage(req: Request): Promise<string> {
     <p class="small muted" style="padding:0 4px">Tracts: Census ACS 2019–2023; rates use housing units as a stand-in for customers. Districts average their tracts, weighted by homes (vote share by votes cast). Outage measures are Con Edison only, since ${'Feb 22, 2026'}. Correlation is Spearman's rank correlation. <a href="/insights">Read the findings</a> · <a href="/about#method">Method</a></p>
   </main>`;
   return layout({ title: 'Data explorer: outages vs income, housing, race and vote · powerback', description: 'Compare power outages with neighborhood income, housing, race and 2024 vote, tract by tract.',
-    path: '/explore', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/explore.js'] });
+    path: '/explore', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/explore.js'], image: '/og/explore.png', canonical: '/explore' });
 }

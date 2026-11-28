@@ -1,4 +1,4 @@
-// Watch page: places, preferences and channels. The token lives in this browser only.
+// Watch page: email alerts. The watcher token lives in this browser (and in every email's manage link).
 (function () {
   'use strict';
   var root = document.getElementById('watch');
@@ -6,37 +6,84 @@
   var KEY = 'pb_watch_token';
   var token = null;
   try { token = localStorage.getItem(KEY); } catch (e) {}
-  var cfg = {};
-
-  function api(method, path, body) {
-    return ensureToken().then(function () {
-      return fetch('/api/watch' + path, {
-        method: method, headers: { 'Content-Type': 'application/json', 'X-Watch-Token': token },
-        body: body ? JSON.stringify(body) : undefined,
-      }).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Something went wrong'); return j; }); });
-    });
+  if (root.dataset.k) {
+    token = root.dataset.k;
+    try { localStorage.setItem(KEY, token); } catch (e) {}
+    var u = new URL(location.href); u.searchParams.delete('k'); history.replaceState(null, '', u);
   }
-  function ensureToken() {
-    if (token) return Promise.resolve(token);
-    return fetch('/api/watch/new', { method: 'POST' }).then(function (r) { return r.json(); }).then(function (j) {
-      token = j.token; try { localStorage.setItem(KEY, token); } catch (e) {} return token;
-    });
+  function save(t) { token = t; try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY); } catch (e) {} }
+
+  function api(method, path, body, noAuth) {
+    var h = { 'Content-Type': 'application/json' }; if (token && !noAuth) h['X-Watch-Token'] = token;
+    return fetch('/api/watch' + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.json().then(function (j) { if (!r.ok) { var e = new Error(j.error || 'Something went wrong'); e.status = r.status; throw e; } return j; }); });
   }
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in attrs || {}) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
+  function show(v) { root.querySelectorAll('[data-view]').forEach(function (s) { s.hidden = s.getAttribute('data-view') !== v; }); }
+  function msg(scope, text, ok) { var m = scope.querySelector('[data-msg]'); if (m) { m.textContent = text; m.style.color = ok ? 'var(--good-fg)' : 'var(--bad-fg)'; } }
+
+  // Address suggestions inside a form (same source as the home page search).
+  function addressPicker(form) {
+    var input = form.querySelector('input[id$=-addr]'), list = form.querySelector('.suggest');
+    var state = { picked: null, items: [] }, t;
+    if (root.dataset.lat && root.dataset.lng) state.picked = { label: root.dataset.add, lat: Number(root.dataset.lat), lng: Number(root.dataset.lng) };
+    input.addEventListener('input', function () {
+      state.picked = null; clearTimeout(t);
+      var v = input.value.trim(); if (v.length < 3) { list.hidden = true; return; }
+      t = setTimeout(function () {
+        fetch('/api/geocode?q=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (d) {
+          state.items = d.results || []; list.innerHTML = '';
+          state.items.forEach(function (p) {
+            var b = el('button', { type: 'button' }, p.label); if (p.sub) b.appendChild(el('small', {}, p.sub));
+            b.addEventListener('mousedown', function (e) { e.preventDefault(); state.picked = { label: p.label + (p.sub ? ', ' + p.sub : ''), lat: p.lat, lng: p.lng }; input.value = state.picked.label; list.hidden = true; });
+            list.appendChild(b);
+          });
+          list.hidden = !state.items.length;
+        });
+      }, 220);
+    });
+    input.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; }, 150); });
+    return function () {
+      var p = state.picked || (state.items[0] && { label: state.items[0].label + (state.items[0].sub ? ', ' + state.items[0].sub : ''), lat: state.items[0].lat, lng: state.items[0].lng });
+      var nameEl = form.querySelector('input[id$=-name]');
+      return p ? { name: (nameEl && nameEl.value.trim()) || 'Home', address: p.label, lat: p.lat, lng: p.lng } : null;
+    };
+  }
+
+  // Start: email + first place.
+  var start = root.querySelector('[data-start]'), startPlace = addressPicker(start);
+  start.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var email = start.querySelector('#s-email').value.trim();
+    var place = startPlace();
+    if (!place) { msg(start, 'Pick an address from the list.'); return; }
+    var btn = start.querySelector('button[type=submit]'); btn.disabled = true;
+    api('POST', '/subscribe', { email: email, place: place }, true).then(function (r) {
+      if (r.status === 'exists') { msg(start, 'This email already has alerts. We’ve emailed you a link to manage them.', true); return; }
+      save(r.token); root.querySelectorAll('[data-email]').forEach(function (n) { n.textContent = email; }); show('pending');
+    }).catch(function (err) { msg(start, err.message); }).then(function () { btn.disabled = false; });
+  });
+
+  var pending = root.querySelector('[data-view=pending]');
+  pending.querySelector('[data-resend]').addEventListener('click', function () {
+    api('POST', '/resend').then(function () { msg(pending, 'Sent again.', true); }).catch(function (e) { msg(pending, e.message); });
+  });
+  pending.querySelector('[data-forget]').addEventListener('click', function () { save(null); show('start'); });
 
   var STATUS = { out: ['Outage', 'bad'], near: ['Nearby', 'warn'], clear: ['All clear', 'good'] };
   var CREW = { NEW: 'Reported', UNA: 'Not yet assigned', ASN: 'Crew assigned', DSP: 'Crew on the way', ARR: 'Crew on site' };
-
   function render(d) {
+    root.querySelectorAll('[data-email]').forEach(function (n) { n.textContent = d.email || ''; });
+    if (!d.email) { show('start'); return; }
+    if (!d.emailOk) { show('pending'); return; }
+    show('manage');
     var box = root.querySelector('[data-places]'); box.innerHTML = '';
     if (!d.places.length) box.appendChild(el('p', { class: 'small muted', style: 'padding:12px 0' }, 'No places yet. Add one below.'));
     d.places.forEach(function (p) {
       var row = el('div', { class: 'row', style: 'align-items:center' });
       var a = el('a', { href: '/check?lat=' + p.lat + '&lng=' + p.lng + '&label=' + encodeURIComponent(p.address), class: 'stack', style: 'text-decoration:none;color:var(--ink);flex:1' });
-      a.appendChild(el('span', { class: 't' }, p.name));
-      a.appendChild(el('span', { class: 's' }, p.address));
-      var st = STATUS[p.status];
-      var right = el('span', { class: 'stack right', style: 'gap:4px' });
+      a.appendChild(el('span', { class: 't' }, p.name)); a.appendChild(el('span', { class: 's' }, p.address));
+      var st = STATUS[p.status], right = el('span', { class: 'stack right', style: 'gap:4px' });
       right.appendChild(el('span', { class: 'chip ' + st[1] }, st[0]));
       right.appendChild(el('span', { class: 's' }, p.status === 'out' ? (CREW[p.crew] || 'Reported') + ' · ' + p.cust + ' out' : p.status === 'near' ? p.near + ' within ½ mi' : ''));
       var del = el('button', { type: 'button', class: 'btn line small', style: 'width:44px;padding:0;margin-left:10px', 'aria-label': 'Remove ' + p.name }, '×');
@@ -44,110 +91,33 @@
       row.appendChild(a); row.appendChild(right); row.appendChild(del); box.appendChild(row);
     });
     root.querySelectorAll('[data-pref]').forEach(function (c) { c.checked = !!d.prefs[c.getAttribute('data-pref')]; });
-    root.querySelector('[data-quiet]').checked = d.quiet !== false;
-    var pb = root.querySelector('[data-push]');
-    if (pb && cfg.push) pb.textContent = d.push ? 'Turn off' : 'Turn on';
-    pb && (pb.dataset.on = d.push ? '1' : '');
-    setChannel('phone', d.phone, d.phoneOk);
-    setChannel('email', d.email, d.emailOk);
     var c = root.querySelector('[data-checked]'); if (c && d.checkedAt) c.textContent = 'Checked ' + new Date(d.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
-  function setChannel(ch, value, ok) {
-    var f = root.querySelector('[data-channel=' + ch + ']'); if (!f) return;
-    var msg = f.querySelector('[data-msg]');
-    if (value && ok) { msg.textContent = '✓ On: ' + value; msg.style.color = 'var(--good-fg)'; }
-  }
   function load() {
-    if (!token) { render({ places: [], prefs: { here: true, crew: true, etr: true, restored: true }, quiet: true }); return Promise.resolve(); }
-    return api('GET', '/').then(render).catch(function (e) {
-      if (/token/.test(e.message)) { token = null; try { localStorage.removeItem(KEY); } catch (x) {} return load(); }
-    });
+    if (!token) { show('start'); return Promise.resolve(); }
+    return api('GET', '/').then(render).catch(function (e) { if (e.status === 401) { save(null); show('start'); } });
   }
 
-  // Add place, with the same address suggestions as the home page.
-  var form = root.querySelector('[data-addplace]');
-  var input = form.querySelector('#p-addr'), list = form.querySelector('.suggest'), msg = form.querySelector('[data-place-msg]');
-  var picked = null, items = [], t;
-  if (root.dataset.lat && root.dataset.lng) picked = { label: root.dataset.add, lat: Number(root.dataset.lat), lng: Number(root.dataset.lng) };
-  input.addEventListener('input', function () {
-    picked = null; clearTimeout(t);
-    var v = input.value.trim(); if (v.length < 3) { list.hidden = true; return; }
-    t = setTimeout(function () {
-      fetch('/api/geocode?q=' + encodeURIComponent(v)).then(function (r) { return r.json(); }).then(function (d) {
-        items = d.results || []; list.innerHTML = '';
-        items.forEach(function (p) {
-          var b = el('button', { type: 'button' }, p.label); if (p.sub) b.appendChild(el('small', {}, p.sub));
-          b.addEventListener('mousedown', function (e) { e.preventDefault(); picked = { label: p.label + (p.sub ? ', ' + p.sub : ''), lat: p.lat, lng: p.lng }; input.value = picked.label; list.hidden = true; });
-          list.appendChild(b);
-        });
-        list.hidden = !items.length;
-      });
-    }, 220);
-  });
-  input.addEventListener('blur', function () { setTimeout(function () { list.hidden = true; }, 150); });
-  form.addEventListener('submit', function (e) {
+  var addForm = root.querySelector('[data-addplace]'), addPlace = addressPicker(addForm), pmsg = addForm.querySelector('[data-place-msg]');
+  addForm.addEventListener('submit', function (e) {
     e.preventDefault();
-    var p = picked || (items[0] && { label: items[0].label + (items[0].sub ? ', ' + items[0].sub : ''), lat: items[0].lat, lng: items[0].lng });
-    if (!p) { msg.textContent = 'Pick an address from the list.'; return; }
-    var name = form.querySelector('#p-name').value.trim() || 'Place';
-    api('POST', '/places', { name: name, address: p.label, lat: p.lat, lng: p.lng }).then(function () {
-      msg.textContent = 'Added ' + name + '.'; msg.style.color = 'var(--good-fg)'; input.value = ''; form.querySelector('#p-name').value = ''; picked = null; return load();
-    }).catch(function (err) { msg.textContent = err.message; msg.style.color = 'var(--bad-fg)'; });
+    var p = addPlace(); if (!p) { pmsg.textContent = 'Pick an address from the list.'; return; }
+    api('POST', '/places', p).then(function () { pmsg.textContent = 'Added ' + p.name + '.'; pmsg.style.color = 'var(--good-fg)'; addForm.reset(); return load(); })
+      .catch(function (err) { pmsg.textContent = err.message; pmsg.style.color = 'var(--bad-fg)'; });
   });
-
-  function savePrefs() {
-    var prefs = {}; root.querySelectorAll('[data-pref]').forEach(function (c) { prefs[c.getAttribute('data-pref')] = c.checked; });
-    api('PUT', '/prefs', { prefs: prefs, quiet: root.querySelector('[data-quiet]').checked });
-  }
-  root.querySelectorAll('[data-pref], [data-quiet]').forEach(function (c) { c.addEventListener('change', savePrefs); });
-
-  // Web Push.
-  function b64(s) { var p = '='.repeat((4 - s.length % 4) % 4); var r = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); var a = new Uint8Array(r.length); for (var i = 0; i < r.length; i++) a[i] = r.charCodeAt(i); return a; }
-  var pushBtn = root.querySelector('[data-push]'), pushStatus = root.querySelector('[data-push-status]');
-  pushBtn && pushBtn.addEventListener('click', function () {
-    if (pushBtn.dataset.on) {
-      navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.pushManager.getSubscription(); }).then(function (s) { return s && s.unsubscribe(); })
-        .then(function () { return api('POST', '/channel/push/off'); }).then(load);
-      return;
-    }
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) { pushStatus.textContent = 'This browser can’t show notifications. On iPhone, add this site to your home screen first.'; return; }
-    pushBtn.disabled = true;
-    navigator.serviceWorker.register('/sw.js').then(function () { return navigator.serviceWorker.ready; }).then(function (reg) {
-      return Notification.requestPermission().then(function (perm) {
-        if (perm !== 'granted') throw new Error('Notifications are blocked for this site in your browser settings.');
-        return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(cfg.vapid) });
-      });
-    }).then(function (sub) { return api('POST', '/push', { subscription: sub.toJSON() }); })
-      .then(function () { pushStatus.textContent = '✓ On for this device.'; pushStatus.style.color = 'var(--good-fg)'; return load(); })
-      .catch(function (e) { pushStatus.textContent = e.message; pushStatus.style.color = 'var(--bad-fg)'; })
-      .then(function () { pushBtn.disabled = false; });
-  });
-
-  // Phone and email: first submit sends a code, second confirms it.
-  root.querySelectorAll('[data-channel]').forEach(function (f) {
-    var ch = f.getAttribute('data-channel'), codeBox = f.querySelector('[data-code]'), m = f.querySelector('[data-msg]'), btn = f.querySelector('button');
-    f.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var value = f.querySelector('input').value;
-      var p = codeBox.hidden ? api('POST', '/' + ch, ch === 'phone' ? { phone: value } : { email: value }).then(function () {
-        codeBox.hidden = false; btn.textContent = 'Confirm code'; m.textContent = 'Code sent.'; m.style.color = 'var(--ink-soft)';
-      }) : api('POST', '/' + ch + '/verify', { code: codeBox.querySelector('input').value }).then(function () {
-        codeBox.hidden = true; btn.textContent = ch === 'phone' ? 'Text me a code' : 'Email me a code'; return load();
-      });
-      p.catch(function (err) { m.textContent = err.message; m.style.color = 'var(--bad-fg)'; });
+  root.querySelectorAll('[data-pref]').forEach(function (c) {
+    c.addEventListener('change', function () {
+      var prefs = {}; root.querySelectorAll('[data-pref]').forEach(function (x) { prefs[x.getAttribute('data-pref')] = x.checked; });
+      api('PUT', '/prefs', { prefs: prefs });
     });
   });
-
-  root.querySelector('[data-test]').addEventListener('click', function (e) {
-    var b = e.target;
-    api('POST', '/test').then(function (r) { var k = Object.keys(r); b.textContent = k.length ? 'Sent: ' + k.join(', ') : 'Turn on a channel first'; })
-      .catch(function (err) { b.textContent = err.message; });
-  });
-  root.querySelector('[data-forget]').addEventListener('click', function (e) {
+  var manage = root.querySelector('[data-view=manage]');
+  manage.querySelector('[data-test]').addEventListener('click', function () { api('POST', '/test').then(function () { msg(manage, 'Test email sent.', true); }).catch(function (e) { msg(manage, e.message); }); });
+  manage.querySelector('[data-delete]').addEventListener('click', function (e) {
     var b = e.target;
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; return; }
-    api('DELETE', '/').then(function () { try { localStorage.removeItem(KEY); } catch (x) {} token = null; b.textContent = 'Deleted'; b.dataset.sure = ''; load(); });
+    api('DELETE', '/').then(function () { save(null); b.dataset.sure = ''; b.textContent = 'Delete my alerts'; show('start'); });
   });
 
-  fetch('/api/watch/config').then(function (r) { return r.json(); }).then(function (c) { cfg = c; return load(); });
+  load();
 })();

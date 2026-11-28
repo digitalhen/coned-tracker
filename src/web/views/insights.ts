@@ -5,6 +5,8 @@ import { bars, hbars, heatmap, survivalChart } from '../charts.ts';
 import { fmtN, html, pct, type Html } from '../html.ts';
 import { findDistrict } from '../../lib/districts.ts';
 import { layout } from '../layout.ts';
+import { shareBar } from './parts.ts';
+import { config } from '../../config.ts';
 
 export function fmtVar(v: string, x: number | null | undefined): string {
   if (x == null || !Number.isFinite(x)) return '–';
@@ -135,6 +137,7 @@ export async function insightsPage(): Promise<string> {
       <p class="small muted">From ${fmtN(rep.n)} outages, counting a new outage on the same ~250 m block starting at least 12 hours after power came back. Repeat outages are often the same equipment failing again. <a href="/hotspots">See the hotspots →</a></p>
     </section>
 
+    <section class="card">${shareBar('/insights', `Neighborhoods of houses lose power ${ratioHomes.toFixed(0)}x as often as apartment neighborhoods in New York`)}</section>
     <section class="card soft-card">
       <h2>How to read this</h2>
       <p class="small soft">Each tract's rate is Con Edison outages since tracking began per 1,000 housing units (Census ACS 2019–2023), used as a stand-in for customers. Five groups split tracts so each holds the same number of homes. The model is an ordinary least squares regression on the log of each tract's rate. These are associations, not proof of cause, and the Census figures carry their own margins of error. PSEG Long Island areas are excluded until there's enough history. <a href="/about#method">Method</a> · <a href="/explore">Explore the data yourself</a></p>
@@ -144,7 +147,9 @@ export async function insightsPage(): Promise<string> {
   return layout({
     title: 'Who loses power in New York, and why · powerback',
     description: 'Power outages by neighborhood income, housing type, race and 2024 vote, plus the heat model and 7-day outage outlook.',
-    path: '/insights', updatedAt: L.at, hero, body,
+    path: '/insights', updatedAt: L.at, hero, body, image: '/og/insights.png', ogType: 'article',
+    jsonld: [{ '@type': 'Article', headline: 'Who loses power in New York, and why', description: `Neighborhoods of houses lose power about ${ratioHomes.toFixed(0)}x as often as neighborhoods of apartments. Outages by income, race, housing and 2024 vote across ${T.rows.length} census tracts, plus the heat model.`, image: `${config.siteUrl}/og/insights.png`, dateModified: new Date().toISOString(), datePublished: '2026-11-28', author: { '@id': `${config.siteUrl}/#org` }, publisher: { '@id': `${config.siteUrl}/#org` }, mainEntityOfPage: `${config.siteUrl}/insights` },
+      { '@type': 'Dataset', name: 'Power outages by census tract with ACS demographics', description: 'Con Edison outages per 1,000 housing units by census tract, joined to ACS 2019-2023 income, race, tenure, housing type and age, and NYC 2024 presidential vote.', url: `${config.siteUrl}/explore`, creator: { '@id': `${config.siteUrl}/#org` }, isAccessibleForFree: true, distribution: [{ '@type': 'DataDownload', encodingFormat: 'application/json', contentUrl: `${config.siteUrl}/api/explore.json?geo=tract` }] }],
   });
 }
 

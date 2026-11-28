@@ -1,11 +1,12 @@
 import type { Request } from 'express';
+import { config } from '../../config.ts';
 import { atAddress, durations, episode, headline, live, pBy, remainingQuantile, UTILITY_NAME, type LiveOutage } from '../../stats/stats.ts';
 import { findDistrict, tag } from '../../lib/districts.ts';
 import { geocode } from '../../lib/geocode.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen } from '../../lib/time.ts';
 import { fmtN, html, pct, plural, raw, type Html } from '../html.ts';
 import { layout } from '../layout.ts';
-import { searchForm } from './parts.ts';
+import { searchForm, shareBar } from './parts.ts';
 
 export const REPORT = {
   coned: { name: 'Con Edison', url: 'https://www.coned.com/en/services-and-outages/report-track-service-issue/report-outage-status', tel: '18007526633', telLabel: '1-800-75-CONED' },
@@ -158,8 +159,8 @@ export async function checkPage(req: Request): Promise<string> {
       </div>
       <div class="grid">
         <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
-          <a class="btn dark" href="${watchHref}">Alert me when it's back</a>
-          <button class="btn line" type="button" data-share="${req.protocol}://${req.get('host')}/outage/${e.id}">Share status</button>
+          <a class="btn dark" href="${watchHref}">Email me when it's back</a>
+          <button class="btn line" type="button" data-share="${config.siteUrl}/outage/${e.id}" data-share-text="Power outage update">Share status</button>
         </div>
         ${timers(e.first_seen)}
         <section class="card">
@@ -201,7 +202,7 @@ export async function checkPage(req: Request): Promise<string> {
           ${near.length ? `${plural(near.length, 'outage')} ${near.length === 1 ? 'is' : 'are'} within half a mile; the nearest has ${plural(near[0].cust, 'customer')} out, ${(near[0].distance / 1609).toFixed(1)} mi away.` : 'There are no outages within half a mile.'}</p>
         <a href="/live?lat=${lat.toFixed(5)}&lng=${lng.toFixed(5)}" style="font-size:14px;font-weight:600">See the map around here →</a>
       </section>
-      <a class="btn line" href="${watchHref}">Alert me if an outage shows up here</a>
+      <a class="btn line" href="${watchHref}">Email me if an outage shows up here</a>
       ${history}
     </div></main>`;
   }
@@ -243,15 +244,13 @@ export async function outagePage(id: number): Promise<string | null> {
           ${!open ? html`<tr><td>${fmtWhen(e.ended_at)}<br><span class="small muted">first update without it</span></td><td class="r">0</td><td>Restored</td><td></td></tr>` : ''}
         </tbody></table></div>
         <p class="small muted">Seen in ${plural(e.seen_count, 'map update')}, ${e.first_dir} to ${e.last_dir}. Power came back between the last update that showed it and the first that didn't; lengths use the midpoint.</p>
-        <div class="grid noprint" style="grid-template-columns:1fr 1fr;gap:10px">
-          <button class="btn line small" type="button" onclick="window.print()">Print or save as PDF</button>
-          <button class="btn line small" type="button" data-share>Share</button>
-        </div>
+        <button class="btn line small noprint" type="button" onclick="window.print()">Print or save as PDF</button>
+        <div class="noprint">${shareBar(`/outage/${e.id}`, open ? `Power outage in ${where}: ${fmtN(e.cust_now)} customers out since ${fmtTime(e.first_seen)}` : `Power outage in ${where}, ${fmtDate(e.first_seen)}`)}</div>
       </section>
       ${open ? '' : html`<p class="small muted">Records are rebuilt from ${R.name}'s public outage map. They show what the utility published, not what happened at any one meter.</p>`}
     </div>
   </div></main>`;
-  return layout({ title: `Outage record #${e.id} · ${where} · powerback`, path: `/outage/${id}`, updatedAt: L.at, hero, body, noindex: true });
+  return layout({ title: `Outage record #${e.id} · ${where} · powerback`, path: `/outage/${id}`, updatedAt: L.at, hero, body, noindex: true, image: `/og/outage/${e.id}.png` });
 }
 
 export function crewWord(c: string | null): string {

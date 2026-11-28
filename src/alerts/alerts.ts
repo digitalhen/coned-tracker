@@ -1,10 +1,11 @@
 // Alerts: after each map update, check every watched place and tell people what changed.
 import type { EventEmitter } from 'node:events';
-import webpush from 'web-push';
 import { config } from '../config.ts';
 import { q } from '../db.ts';
 import { decodePolyline, distanceM, distanceToRingsM, type LatLng } from '../lib/geo.ts';
-import { fmtDur, fmtTime, fmtWhen, nyParts } from '../lib/time.ts';
+import { fmtDur, fmtTime, fmtWhen } from '../lib/time.ts';
+import { esc } from '../web/html.ts';
+import { footerHtml, layoutEmail, sendMail, type Mail } from './mail.ts';
 import { durations, live, remainingQuantile, UTILITY_NAME, type Live } from '../stats/stats.ts';
 
 export type Prefs = { here: boolean; nearby: boolean; crew: boolean; etr: boolean; restored: boolean; storm: boolean };
@@ -64,81 +65,62 @@ export async function diff(name: string, prev: Partial<PlaceState>, cur: PlaceSt
   return ev;
 }
 
-// ---------- channels ----------
+// ---------- delivery: one email per person per map update ----------
 
-let pushReady = false;
-function initPush() {
-  if (pushReady || !config.vapidPublic || !config.vapidPrivate) return pushReady;
-  webpush.setVapidDetails(config.vapidSubject, config.vapidPublic, config.vapidPrivate);
-  pushReady = true;
-  return true;
+const DAILY_CAP = 40;
+
+function subjectFor(events: (Event & { place: string })[]): string {
+  const e = events[0];
+  const head = e.kind === 'restored' ? 'Power is back' : e.kind === 'here' ? 'Outage at' : e.kind === 'crew' ? 'Crew update' : e.kind === 'etr' ? 'New estimate' : e.kind === 'nearby' ? 'Outage nearby' : 'Storm mode';
+  const where = e.kind === 'storm' ? '' : e.kind === 'here' ? ` ${e.place}` : `: ${e.place}`;
+  return `${head}${where}${events.length > 1 ? ` (+${events.length - 1} more)` : ''}`;
 }
 
-export const channels = {
-  push: () => !!(config.vapidPublic && config.vapidPrivate),
-  sms: () => !!(config.twilioSid && config.twilioToken && config.twilioFrom),
-  email: () => !!(config.resendKey && config.emailFrom),
-};
-
-export async function sendSms(to: string, body: string): Promise<void> {
-  const auth = Buffer.from(`${config.twilioSid}:${config.twilioToken}`).toString('base64');
-  const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${config.twilioSid}/Messages.json`, {
-    method: 'POST', headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ To: to, From: config.twilioFrom, Body: body }),
+/** The alert email for one person's changes in one map update. */
+export function alertEmail(w: { token: string; email: string }, events: (Event & { place: string })[]): Mail {
+  const manage = `${config.siteUrl}/watch?k=${w.token}`;
+  const unsub = `${config.siteUrl}/watch/unsubscribe?k=${w.token}`;
+  const subject = subjectFor(events);
+  const html = layoutEmail({
+    preheader: events[0].text, title: subject,
+    blocks: events.map((e) => ({ html: `${esc(e.text)} <a href="${esc(config.siteUrl + e.url)}" style="color:#1446A8">Details</a>` })),
+    button: { label: 'Open the live status', url: config.siteUrl + events[0].url },
+    footer: footerHtml(manage, unsub),
   });
-  if (!r.ok) throw new Error(`Twilio ${r.status}`);
+  const text = `${events.map((e) => `${e.text}\n${config.siteUrl}${e.url}`).join('\n\n')}\n\nManage your alerts: ${manage}\nUnsubscribe: ${unsub}`;
+  return { to: w.email, subject: `${subject} · ${config.siteName}`, text, html, unsubscribe: unsub };
 }
 
-export async function sendEmail(to: string, subject: string, text: string): Promise<void> {
-  const r = await fetch('https://api.resend.com/emails', {
-    method: 'POST', headers: { Authorization: `Bearer ${config.resendKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: config.emailFrom, to, subject, text }),
-  });
-  if (!r.ok) throw new Error(`Resend ${r.status}`);
-}
-
-async function deliver(w: any, placeId: number | null, ev: Event) {
-  const url = config.siteUrl + ev.url;
-  const text = `${config.siteName}: ${ev.text}`;
-  const tries: [string, () => Promise<void>][] = [];
-  if (w.push && initPush()) tries.push(['push', async () => {
-    try { await webpush.sendNotification(w.push, JSON.stringify({ title: config.siteName, body: ev.text, url })); }
-    catch (e: any) { if (e.statusCode === 404 || e.statusCode === 410) await q('UPDATE pb_watchers SET push=NULL WHERE id=$1', [w.id]); throw e; }
-  }]);
-  if (w.phone && w.phone_ok && channels.sms()) tries.push(['sms', () => sendSms(w.phone, `${text} ${url}`)]);
-  if (w.email && w.email_ok && channels.email()) tries.push(['email', () => sendEmail(w.email, ev.text.split(':')[0] + ' · ' + config.siteName, `${ev.text}\n\n${url}\n\nTo stop these, open ${config.siteUrl}/watch`)]);
-  for (const [channel, fn] of tries) {
-    let ok = true, error: string | null = null;
-    try { await fn(); } catch (e) { ok = false; error = (e as Error).message; }
-    await q('INSERT INTO pb_notifications (place_id, watcher_id, kind, channel, body, ok, error) VALUES ($1,$2,$3,$4,$5,$6,$7)', [placeId, w.id, ev.kind, channel, text, ok, error]);
-  }
-}
-
-function quietNow(): boolean {
-  const h = nyParts(new Date()).h;
-  return h >= 23 || h < 7;
+export async function deliverEmail(w: { id: number; token: string; email: string }, events: (Event & { place: string; placeId: number | null })[]) {
+  const sentToday = (await q(`SELECT count(*)::int n FROM pb_notifications WHERE watcher_id=$1 AND sent_at > now() - interval '1 day' AND ok`, [w.id]))[0].n;
+  if (sentToday >= DAILY_CAP) return;
+  let ok = true, error: string | null = null;
+  try { await sendMail(alertEmail(w, events)); }
+  catch (e) { ok = false; error = (e as Error).message; }
+  for (const e of events) await q('INSERT INTO pb_notifications (place_id, watcher_id, kind, channel, body, ok, error) VALUES ($1,$2,$3,$4,$5,$6,$7)', [e.placeId, w.id, e.kind, 'email', e.text, ok, error]);
 }
 
 export async function evaluateAll(): Promise<number> {
   const L = await live();
-  const rows = await q(`SELECT p.*, w.id wid, w.push, w.phone, w.phone_ok, w.email, w.email_ok, w.prefs, w.quiet FROM pb_places p JOIN pb_watchers w ON w.id = p.watcher_id`);
-  let sent = 0;
+  const rows = await q(`SELECT p.*, w.id wid, w.token, w.email, w.email_ok, w.prefs FROM pb_places p JOIN pb_watchers w ON w.id = p.watcher_id`);
+  const outbox = new Map<number, { w: any; events: (Event & { place: string; placeId: number | null })[] }>();
+  let storms = new Set<number>();
   for (const r of rows) {
     const cur = statusAt([r.lat, r.lng], L);
     const prev = r.state as Partial<PlaceState>;
     const first = !('ep' in prev);
     await q('UPDATE pb_places SET state=$2 WHERE id=$1', [r.id, JSON.stringify(cur)]);
-    if (first) continue; // a new place sets its baseline silently
+    if (first || !r.email || !r.email_ok) continue; // a new place sets its baseline silently
     const prefs: Prefs = { ...DEFAULT_PREFS, ...(r.prefs ?? {}) };
     const placeUrl = `/check?lat=${r.lat.toFixed(5)}&lng=${r.lng.toFixed(5)}&label=${encodeURIComponent(r.address)}`;
-    const events = (await diff(r.name, prev, cur, placeUrl)).filter((e) => prefs[e.kind]);
-    for (const e of events) {
-      if (r.quiet && quietNow() && e.kind !== 'restored' && e.kind !== 'here') continue;
-      await deliver({ id: r.wid, push: r.push, phone: r.phone, phone_ok: r.phone_ok, email: r.email, email_ok: r.email_ok }, r.id, e);
-      sent++;
+    for (const e of (await diff(r.name, prev, cur, placeUrl)).filter((e) => prefs[e.kind])) {
+      if (e.kind === 'storm') { if (storms.has(r.wid)) continue; storms.add(r.wid); }
+      const box = outbox.get(r.wid) ?? outbox.set(r.wid, { w: { id: r.wid, token: r.token, email: r.email }, events: [] }).get(r.wid)!;
+      box.events.push({ ...e, place: r.name, placeId: e.kind === 'storm' ? null : r.id });
     }
   }
-  return sent;
+  for (const { w, events } of outbox.values()) await deliverEmail(w, events);
+  return outbox.size;
 }
 
 let busy = false;
@@ -150,7 +132,7 @@ export function startAlerts(bus: EventEmitter) {
       // Let the live cache refresh first.
       await new Promise((r) => setTimeout(r, 1500));
       const n = await evaluateAll();
-      if (n) console.log(`[alerts] sent ${n}`);
+      if (n) console.log(`[alerts] emailed ${n}`);
     } catch (e) { console.error('[alerts]', (e as Error).message); } finally { busy = false; }
   });
 }

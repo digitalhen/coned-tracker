@@ -1,6 +1,7 @@
 import { fmtN, html, type Html } from '../html.ts';
 import { fmtWhen } from '../../lib/time.ts';
 import type { Live } from '../../stats/stats.ts';
+import { config } from '../../config.ts';
 
 export function searchForm(value = ''): Html {
   return html`<form class="search" action="/check" method="get" role="search" data-search>
@@ -33,4 +34,22 @@ export function areaTable(regions: Live['regions'], util = 'all', link = (r: str
       })}</tbody>`)}
   </table>
   <p class="small muted" style="padding:8px 0 4px">Small grey numbers are outages. Customers out per 10,000 served.</p>`;
+}
+
+/** Share links for a page. `path` is site-relative; text is the share message. */
+export function shareBar(path: string, text: string): Html {
+  const url = config.siteUrl + path;
+  const u = encodeURIComponent(url), t = encodeURIComponent(text);
+  const links: [string, string][] = [
+    ['X', `https://x.com/intent/post?text=${t}&url=${u}`],
+    ['Facebook', `https://www.facebook.com/sharer/sharer.php?u=${u}`],
+    ['WhatsApp', `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`],
+    ['Bluesky', `https://bsky.app/intent/compose?text=${encodeURIComponent(`${text} ${url}`)}`],
+    ['Reddit', `https://www.reddit.com/submit?url=${u}&title=${t}`],
+    ['Email', `mailto:?subject=${t}&body=${encodeURIComponent(`${text}\n${url}`)}`],
+  ];
+  return html`<div class="share"><span class="lbl">Share</span>
+    <button type="button" class="share-b" data-share="${url}" data-share-text="${text}">Share…</button>
+    <button type="button" class="share-b" data-copy="${url}">Copy link</button>
+    ${links.map(([n, h]) => html`<a class="share-b" href="${h}" target="_blank" rel="noopener">${n}</a>`)}</div>`;
 }

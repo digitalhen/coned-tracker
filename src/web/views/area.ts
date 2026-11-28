@@ -6,6 +6,8 @@ import { expectedByDistrict } from '../../stats/model.ts';
 import { bars } from '../charts.ts';
 import { fmtN, html, plural } from '../html.ts';
 import { layout } from '../layout.ts';
+import { shareBar } from './parts.ts';
+import { config } from '../../config.ts';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -95,10 +97,8 @@ export async function areaPage(layer: LayerKey, id: string): Promise<string | nu
         <section class="card">
           <h2>Use this data</h2>
           <p class="small soft" style="font-size:13px">Every outage links to its record, with each map update it appeared in, so reporters, council staff and the community board can check it.</p>
-          <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
-            <a class="btn line small" href="/area/${layer}/${encodeURIComponent(id)}.csv" download>Download CSV</a>
-            <button class="btn line small" type="button" data-share>Share card</button>
-          </div>
+          <a class="btn line small" href="/area/${layer}/${encodeURIComponent(id)}.csv" download>Download CSV of every outage</a>
+          ${shareBar(`/area/${layer}/${encodeURIComponent(id)}`, `${fmtN(r.n)} power outages in ${d.name} since tracking began`)}
         </section>
       </div>
     </div>
@@ -107,7 +107,9 @@ export async function areaPage(layer: LayerKey, id: string): Promise<string | nu
   return layout({
     title: `Power outages in ${d.name} (${d.label}) · powerback`,
     description: `${fmtN(r.n)} power outages in ${d.label} since tracking began, typically lasting ${fmtDur(r.med)}. Ranked ${ordinal(r.rank)} of ${C.table}.`,
-    path: `/area/${layer}/${id}`, updatedAt: L.at, hero, body, maps: true, scripts: ['/static/map.js'],
+    path: `/area/${layer}/${id}`, updatedAt: L.at, hero, body, maps: true, scripts: ['/static/map.js'], image: `/og/area/${layer}/${encodeURIComponent(id)}.png`,
+    crumbs: [{ name: 'Report cards', path: '/areas' }, { name: info.plural, path: `/areas?by=${layer}` }, { name: d.name, path: `/area/${layer}/${encodeURIComponent(id)}` }],
+    jsonld: [{ '@type': 'Dataset', name: `Power outages in ${d.name} (${d.label})`, description: `Every power outage recorded in ${d.label}: start, end, customers, cause, crew times and estimates.`, url: `${config.siteUrl}/area/${layer}/${encodeURIComponent(id)}`, creator: { '@id': `${config.siteUrl}/#org` }, isAccessibleForFree: true, spatialCoverage: { '@type': 'Place', name: d.label, geo: { '@type': 'GeoShape', box: `${d.bbox[0]} ${d.bbox[2]} ${d.bbox[1]} ${d.bbox[3]}` } }, distribution: [{ '@type': 'DataDownload', encodingFormat: 'text/csv', contentUrl: `${config.siteUrl}/area/${layer}/${encodeURIComponent(id)}.csv` }] }],
   });
 }
 
@@ -131,5 +133,5 @@ export async function areasIndex(by: LayerKey): Promise<string> {
       ${rest.map((d) => html`<a class="row" href="/area/${by}/${encodeURIComponent(d.id)}"><span class="stack"><span class="t">${d.name}</span><span class="s">${d.label}</span></span><span class="s">No outages yet</span></a>`)}
     </section>
   </main>`;
-  return layout({ title: `Power outages by ${info.singular.toLowerCase()} · powerback`, path: `/areas`, updatedAt: L.at, hero, body });
+  return layout({ title: `Power outages by ${info.singular.toLowerCase()} · powerback`, description: `Every ${info.singular.toLowerCase()} in New York City, Westchester and Long Island ranked by power outages, with report cards and CSVs.`, path: `/areas`, canonical: by === 'cb' ? '/areas' : `/areas?by=${by}`, image: '/og/page/areas.png', updatedAt: L.at, hero, body });
 }

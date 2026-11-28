@@ -7,6 +7,8 @@ import { fmtDate, fmtDur } from '../../lib/time.ts';
 import { districtTable, FIN, hotspots, live, totals } from '../../stats/stats.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
+import { shareBar } from './parts.ts';
+import { config } from '../../config.ts';
 
 export async function hotspotsJson(layer?: LayerKey, id?: string) {
   let cells: any[];
@@ -93,6 +95,7 @@ export async function hotspotsPage(req: Request): Promise<string> {
       <p class="small muted">Counts are outages, not rates: an area with more customers will tend to have more. Customer-hours add up customers out × hours out. <a href="/about#method">Method</a></p>
     </section>
 
+    <section class="card">${shareBar('/hotspots', 'Where the power keeps going out in New York')}</section>
     <section class="card">
       <h2>Who supplies power where</h2>
       <div class="grid cols-3" style="gap:16px">
@@ -106,6 +109,7 @@ export async function hotspotsPage(req: Request): Promise<string> {
   return layout({
     title: 'Power outage hotspots in New York City, Westchester and Long Island · powerback',
     description: `The blocks and neighborhoods where the power goes out most often, from ${fmtN(T.n)} outages since ${fmtDate(T.since)}.`,
-    path: '/hotspots', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/map.js'],
+    path: '/hotspots', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/map.js'], image: '/og/hotspots.png', canonical: by === 'cb' ? '/hotspots' : `/hotspots?by=${by}`,
+    jsonld: [{ '@type': 'Dataset', name: 'Power outage hotspots in New York City, Westchester and Long Island', description: `Outages since ${fmtDate(T.since)} grouped into ~250 m blocks and ranked by days with an outage.`, url: `${config.siteUrl}/hotspots`, creator: { '@id': `${config.siteUrl}/#org` }, temporalCoverage: `${T.since.toISOString().slice(0, 10)}/..`, spatialCoverage: 'New York City, Westchester County and Long Island, NY', isAccessibleForFree: true, distribution: [{ '@type': 'DataDownload', encodingFormat: 'application/json', contentUrl: `${config.siteUrl}/api/hotspots.json` }] }],
   });
 }

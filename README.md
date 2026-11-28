@@ -9,7 +9,7 @@ Con Edison's and PSEG Long Island's public outage maps. Independent; not affilia
 - **Live map** of every outage, by area, with the last 48 hours against the usual level.
 - **Hotspots**: blocks (~250 m) ranked by days with an outage; report cards for community boards, council,
   Assembly, Senate and congressional districts, and towns, with CSV export.
-- **Alerts** for watched places by browser push (free), SMS (Twilio) or email (Resend).
+- **Email alerts** for watched places (nodemailer over Resend SMTP), with confirm links, manage links and one-click unsubscribe.
 
 ## How it works
 - `src/ingest/` polls both feeds every minute (`POLLER=0` turns it off) and stores each new update once:
@@ -27,8 +27,7 @@ npm ci
 npx tsx --env-file=.env src/index.ts        # or: npm run dev
 ```
 Env: `DATABASE_URL` (required), `PORT` (3001), `SITE_URL`, `POLLER`, `ALERTS`,
-`VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` (push; generate with `npx web-push generate-vapid-keys`),
-`TWILIO_ACCOUNT_SID`/`TWILIO_AUTH_TOKEN`/`TWILIO_FROM` (SMS), `RESEND_API_KEY`/`EMAIL_FROM` (email).
+`SMTP_URL` (e.g. smtps://resend:KEY@smtp.resend.com:465), `MAIL_FROM`, `MAIL_REPLY_TO`.
 Only one instance may run the poller against a database.
 
 Deployed by orb-deploy on StudioMac: pushing `main` rebuilds the `coned-tracker` container.

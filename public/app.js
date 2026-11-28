@@ -81,10 +81,19 @@
 
   // Share buttons.
   document.querySelectorAll('[data-share]').forEach(function (b) {
+    // Native share sheet where there is one (phones); otherwise copy the link.
+    if (!navigator.share && b.classList.contains('share-b')) { b.hidden = true; return; }
     b.addEventListener('click', function () {
-      var data = { title: document.title, url: b.getAttribute('data-share') || location.href };
+      var data = { title: b.getAttribute('data-share-text') || document.title, text: b.getAttribute('data-share-text') || undefined, url: b.getAttribute('data-share') || location.href };
       if (navigator.share) navigator.share(data).catch(function () {});
       else if (navigator.clipboard) navigator.clipboard.writeText(data.url).then(function () { b.textContent = 'Link copied'; });
+    });
+  });
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var url = b.getAttribute('data-copy');
+      (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject()).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy link'; }, 2000); })
+        .catch(function () { window.prompt('Copy this link', url); });
     });
   });
 

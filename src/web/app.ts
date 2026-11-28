@@ -8,14 +8,17 @@ import { hotspotsJson, hotspotsPage } from './views/hotspots.ts';
 import { LAYERS, type LayerKey } from '../lib/districts.ts';
 import { areaPage, areasIndex } from './views/area.ts';
 import { districtCsv } from '../stats/stats.ts';
-import watchApi from '../alerts/api.ts';
-import { watchPage } from './views/watch.ts';
+import watchApi, { confirmWatcher, unsubscribe } from '../alerts/api.ts';
+import { confirmPage, unsubscribePage, watchPage } from './views/watch.ts';
 import { aboutPage } from './views/about.ts';
 import { insightsPage } from './views/insights.ts';
 import { explorePage } from './views/explore.ts';
 import { exploreGeometry, exploreMeta, exploreRows, type Geo } from '../stats/explore.ts';
 import { DISTRICTS } from '../lib/districts.ts';
 import { config } from '../config.ts';
+import { ogRoutes } from './ogroutes.ts';
+import { REGION_PAGES, regionPage } from './views/region.ts';
+import { llmsTxt } from './views/llms.ts';
 import { layout } from './layout.ts';
 import { html } from './html.ts';
 
@@ -74,7 +77,17 @@ export function createApp() {
 
   app.get('/watch', page((req) => watchPage(req)));
   app.use('/api/watch', watchApi);
-  app.get('/sw.js', (_req, res) => res.set({ 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' }).sendFile('sw.js', { root: 'public' }));
+  app.get('/watch/confirm', route(async (req, res) => {
+    const k = String(req.query.k ?? ''), ok = (await confirmWatcher(k, String(req.query.c ?? ''))) === 'ok';
+    res.set('Cache-Control', 'no-store').type('html').send(confirmPage(ok, k));
+  }));
+  app.get('/watch/unsubscribe', (req, res) => res.set('Cache-Control', 'no-store').type('html').send(unsubscribePage(String(req.query.k ?? ''), null)));
+  // Handles both the page's button and RFC 8058 one-click unsubscribe from mail clients.
+  app.post('/watch/unsubscribe', express.urlencoded({ extended: false }), route(async (req, res) => {
+    const done = await unsubscribe(String(req.query.k ?? ''));
+    if (req.body?.['List-Unsubscribe'] === 'One-Click') return res.status(200).send('ok');
+    res.set('Cache-Control', 'no-store').type('html').send(unsubscribePage(String(req.query.k ?? ''), done));
+  }));
   app.get('/manifest.webmanifest', (_req, res) => res.type('application/manifest+json').json({
     name: 'powerback', short_name: 'powerback', start_url: '/', display: 'standalone', background_color: '#15171C', theme_color: '#15171C',
     icons: [{ src: '/static/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/static/icon.svg', sizes: 'any', type: 'image/svg+xml' }],
@@ -90,12 +103,24 @@ export function createApp() {
   app.get('/api/explore-geo.json', route(async (req, res) => {
     res.set('Cache-Control', 'public, max-age=86400').json(await exploreGeometry(geoOf(req.query.geo)));
   }));
-  app.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nDisallow: /check\nDisallow: /api/\nSitemap: ${config.siteUrl}/sitemap.xml\n`));
+  app.get('/outages/:slug', page((req) => regionPage(req.params.slug)));
+  app.get('/outages', (_req, res) => res.redirect(301, '/live'));
+  ogRoutes(app);
+
+  // Crawlers: everything public is open, including to AI answer engines; personal and API pages are not.
+  app.get('/robots.txt', (_req, res) => res.type('text/plain').send(
+    `User-agent: *\nAllow: /\nAllow: /api/live.json\nDisallow: /check\nDisallow: /watch/\nDisallow: /api/\n\nSitemap: ${config.siteUrl}/sitemap.xml\n`));
   app.get('/sitemap.xml', (_req, res) => {
-    const urls = ['/', '/live', '/hotspots', '/areas', '/watch', '/about', ...LAYERS.map((l) => `/areas?by=${l.key}`),
-      ...LAYERS.flatMap((l) => DISTRICTS[l.key].map((d) => `/area/${l.key}/${encodeURIComponent(d.id)}`))];
-    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${config.siteUrl}${u.replace(/&/g, '&amp;')}</loc></url>`).join('')}</urlset>`);
+    const today = new Date().toISOString().slice(0, 10);
+    const u = (path: string, freq: string, pri: number) => ({ path, freq, pri });
+    const urls = [u('/', 'always', 1), u('/live', 'always', 0.9), ...REGION_PAGES.map((r) => u(`/outages/${r.slug}`, 'always', 0.9)),
+      u('/hotspots', 'daily', 0.8), u('/insights', 'daily', 0.8), u('/explore', 'weekly', 0.6), u('/areas', 'daily', 0.6), u('/watch', 'monthly', 0.5), u('/about', 'monthly', 0.4),
+      ...LAYERS.map((l) => u(`/areas?by=${l.key}`, 'daily', 0.4)),
+      ...LAYERS.flatMap((l) => DISTRICTS[l.key].map((d) => u(`/area/${l.key}/${encodeURIComponent(d.id)}`, 'daily', 0.6)))];
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((x) =>
+      `<url><loc>${config.siteUrl}${x.path.replace(/&/g, '&amp;')}</loc><lastmod>${today}</lastmod><changefreq>${x.freq}</changefreq><priority>${x.pri}</priority></url>`).join('')}</urlset>`);
   });
+  app.get('/llms.txt', route(async (_req, res) => res.type('text/plain').send(await llmsTxt())));
 
   app.get('/api/geocode', route(async (req, res) => {
     const text = String(req.query.q ?? '').slice(0, 120);

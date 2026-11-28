@@ -5,7 +5,8 @@ import { outlookStrip } from './insights.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen, nyParts } from '../../lib/time.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
-import { areaTable, searchForm } from './parts.ts';
+import { areaTable, searchForm, shareBar } from './parts.ts';
+import { slugForRegion } from './region.ts';
 
 const DAYPART = (h: number) => (h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 'afternoon' : h < 21 ? 'evening' : 'night');
 const DAYNAME: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
@@ -58,6 +59,10 @@ export async function homePage(): Promise<string> {
       </div>
       <p class="small muted">80% of outages are over within ${fmtDur(H.p80)}. <a href="/about#method">How we measure this</a></p>
     </section>
+    <section class="card">
+      <h2>Questions</h2>
+      ${homeFaq(L, H).map(([q, a]) => html`<details class="faq"><summary>${q}</summary><p class="soft">${a}</p></details>`)}
+    </section>
     <section class="card flush">
       <h2 style="margin-bottom:4px">Explore</h2>
       <a class="row" href="/insights"><span class="stack"><span class="t">Who loses power, and why</span><span class="s">Outages by income, housing, race and 2024 vote, and the heat effect</span></span><span aria-hidden="true">→</span></a>
@@ -70,7 +75,7 @@ export async function homePage(): Promise<string> {
    <div class="col">
     <section class="card flush">
       <div class="head" style="margin-bottom:4px"><h2>By area</h2><a class="small" href="/live">Map →</a></div>
-      ${areaTable(L.regions)}
+      ${areaTable(L.regions, 'all', (r) => (slugForRegion(r) ? `/outages/${slugForRegion(r)}` : `/live?region=${encodeURIComponent(r)}`))}
     </section>
     <section class="card flush">
       <h2 style="margin-bottom:4px">Biggest days this year</h2>
@@ -92,6 +97,17 @@ export async function homePage(): Promise<string> {
   return layout({
     title: 'powerback · Is your power out? Live outages for NYC, Westchester and Long Island',
     description: `${fmtN(L.custOut)} customers are without power right now. Check your address, see crew status and when power is likely to be back.`,
-    path: '/', updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, scripts: ['/static/map.js'],
+    path: '/', image: '/og/home.png', jsonld: [{ '@type': 'FAQPage', mainEntity: homeFaq(L, H).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }], updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, scripts: ['/static/map.js'],
   });
+}
+
+function homeFaq(L: Awaited<ReturnType<typeof live>>, H: Awaited<ReturnType<typeof headline>>): [string, string][] {
+  const t = `${fmtTime(L.at)} on ${fmtDate(L.at, { weekday: 'long', month: 'long', day: 'numeric' })}`;
+  return [
+    ['Is there a power outage in New York City right now?', `As of ${t}, ${L.utilities.map((u) => `${u.name} reports ${fmtN(u.cust_out)} customers without power`).join(' and ')}, across ${fmtN(L.nOutages)} outages. Check your own address above for the outage nearest you.`],
+    ['How long do power outages in New York usually last?', `Across ${fmtN(H.n)} outages tracked since ${fmtDate(H.since, { month: 'long', day: 'numeric', year: 'numeric' })}, the typical outage was fixed in about ${fmtDur(H.med)}, and 80% within ${fmtDur(H.p80)}. Once a crew is on site, the typical fix takes about ${fmtDur(H.arr_med)}.`],
+    ['How accurate are Con Edison\u2019s restoration estimates?', `Power was back by the utility\u2019s first estimate ${pct(H.etr_met)} of the time, across ${fmtN(H.n_etr)} outages that had one.`],
+    ['How do I report a power outage?', 'Con Edison (New York City and Westchester): coned.com or 1-800-752-6633. PSEG Long Island (the Rockaways, Nassau and Suffolk): psegliny.com or 1-800-490-0075. If you see downed wires or anyone is in danger, call 911.'],
+    ['Does powerback work for gas outages?', 'No. It covers electricity only. National Grid and Con Edison don\u2019t publish a gas outage map.'],
+  ];
 }

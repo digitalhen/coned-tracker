@@ -50,12 +50,12 @@ export async function aboutPage(): Promise<string> {
     </section>
     <section class="card">
       <h2>Alerts and privacy</h2>
-      <p>No account. Your browser keeps a random key to your list of places. We store the places, your alert choices and any phone number or email you confirm, and delete them all when you press "Delete my alerts". We don't sell or share them. Address searches are sent to NYC's GeoSearch or OpenStreetMap's Photon to find the location.</p>
+      <p>Alerts are by email only. No password: your browser keeps a private key to your list, and every email has a link back to it. We store your email, your places and your alert choices, and delete them all when you unsubscribe or press "Delete my alerts". We don't sell or share them. Emails are sent through Resend. Address searches are sent to NYC's GeoSearch or OpenStreetMap's Photon to find the location.</p>
     </section>
     <section class="card">
       <h2>Independent</h2>
       <p>${config.siteName} is not affiliated with Con Edison, PSEG Long Island or any government. To report an outage, contact your utility. In an emergency, call 911.</p>
     </section>
   </div></main>`;
-  return layout({ title: 'About the data · powerback', description: 'How powerback tracks power outages from Con Edison and PSEG Long Island outage maps.', path: '/about', updatedAt: L.at, hero, body });
+  return layout({ title: 'About the data · powerback', description: 'How powerback tracks power outages from Con Edison and PSEG Long Island outage maps.', path: '/about', image: '/og/page/about.png', updatedAt: L.at, hero, body });
 }
