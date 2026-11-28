@@ -25,7 +25,7 @@ export async function homePage(): Promise<string> {
       ${searchForm()}
     </div>
     <a class="hero-map" href="/live" aria-label="Open the live outage map">
-      <div class="map" data-map="live" data-src="/api/live.json" data-center="-73.6,40.78" data-zoom="8.3" data-bounds="-74.12,40.52,-72.75,41.05" data-static></div>
+      <div class="map" data-map="live" data-src="/api/live.json" data-center="-73.6,40.78" data-zoom="8.3" data-bounds="-74.12,40.52,-72.75,41.05" data-bounds-mobile="-74.08,40.55,-73.70,40.92" data-static></div>
       <span class="hero-map-cap"><b>${fmtN(L.custOut)}</b> out now · ${fmtN(L.nOutages)} outages <span aria-hidden="true">→</span></span>
     </a>`;
 

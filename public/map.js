@@ -91,8 +91,10 @@
       });
       map.on('mouseenter', 'pts', function () { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'pts', function () { map.getCanvas().style.cursor = ''; });
-      var b = el.getAttribute('data-bounds');
-      if (b) { var v = b.split(',').map(Number); map.fitBounds([[v[0], v[1]], [v[2], v[3]]], { padding: 30, duration: 0 }); }
+      var b = (window.innerWidth <= 640 && el.getAttribute('data-bounds-mobile')) || el.getAttribute('data-bounds');
+      // On phones the bottom of the hero map sits under the headline, so frame the city in the top part.
+      var pad = window.innerWidth <= 640 && el.hasAttribute('data-static') ? { top: 50, left: 10, right: 10, bottom: Math.round(el.clientHeight * 0.45) } : 30;
+      if (b) { var v = b.split(',').map(Number); map.fitBounds([[v[0], v[1]], [v[2], v[3]]], { padding: pad, duration: 0 }); }
     }
 
     function hot(map, data, el) {
