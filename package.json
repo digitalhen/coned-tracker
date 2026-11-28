@@ -1,0 +1,26 @@
+{
+  "name": "powerback",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "backfill": "tsx scripts/backfill.mts",
+    "layers": "tsx scripts/build-layers.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "4.21.2",
+    "pg": "8.13.1",
+    "tsx": "4.19.2",
+    "web-push": "3.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.21",
+    "@types/node": "22.10.2",
+    "@types/pg": "8.11.10",
+    "@types/web-push": "3.6.4",
+    "typescript": "5.7.2"
+  }
+}
