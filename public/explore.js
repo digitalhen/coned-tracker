@@ -140,7 +140,6 @@
     var dark = (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
     map = new maplibregl.Map({ container: root.querySelector('[data-exmap]'), style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'positron'), center: [-73.9, 40.72], zoom: 9.3, attributionControl: { compact: true } });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    map.scrollZoom.disable(); map.on('click', function () { map.scrollZoom.enable(); });
     map.on('load', function () {
       map.addSource('ex', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       map.addLayer({ id: 'ex', type: 'fill', source: 'ex', paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 0.82, 'fill-outline-color': 'rgba(0,0,0,0.12)' } });

@@ -40,9 +40,7 @@
     var isStatic = el.hasAttribute('data-static');
     if (isStatic) { map.dragPan.disable(); map.touchZoomRotate.disable(); map.doubleClickZoom.disable(); map.keyboard.disable(); }
     else map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-    // Let the page scroll past the map; wheel-zoom turns on once someone clicks into it.
-    map.scrollZoom.disable();
-    map.on('click', function () { map.scrollZoom.enable(); });
+
     if (el.hasAttribute('data-marker')) {
       new maplibregl.Marker({ color: '#15171C' }).setLngLat(center).addTo(map);
     }
