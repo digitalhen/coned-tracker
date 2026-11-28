@@ -144,3 +144,18 @@ CREATE TABLE IF NOT EXISTS pb_kv (
   v JSONB NOT NULL,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Added for the demographic analysis: the census tract each outage falls in.
+ALTER TABLE pb_episodes ADD COLUMN IF NOT EXISTS tract TEXT;
+CREATE INDEX IF NOT EXISTS pb_episodes_tract ON pb_episodes (tract);
+
+-- Daily weather in Central Park (Open-Meteo), for the heat and storm model.
+CREATE TABLE IF NOT EXISTS pb_weather (
+  day        DATE PRIMARY KEY,
+  tmax_f     REAL,
+  tmin_f     REAL,
+  precip_in  REAL,
+  gust_mph   REAL,
+  forecast   BOOLEAN NOT NULL DEFAULT false,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

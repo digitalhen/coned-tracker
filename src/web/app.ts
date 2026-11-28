@@ -11,6 +11,9 @@ import { districtCsv } from '../stats/stats.ts';
 import watchApi from '../alerts/api.ts';
 import { watchPage } from './views/watch.ts';
 import { aboutPage } from './views/about.ts';
+import { insightsPage } from './views/insights.ts';
+import { explorePage } from './views/explore.ts';
+import { exploreGeometry, exploreMeta, exploreRows, type Geo } from '../stats/explore.ts';
 import { DISTRICTS } from '../lib/districts.ts';
 import { config } from '../config.ts';
 import { layout } from './layout.ts';
@@ -78,6 +81,15 @@ export function createApp() {
   }));
 
   app.get('/about', page(() => aboutPage()));
+  app.get('/insights', page(() => insightsPage()));
+  app.get('/explore', page((req) => explorePage(req)));
+  const geoOf = (v: unknown): Geo => (v === 'cb' || v === 'council' ? v : 'tract');
+  app.get('/api/explore.json', route(async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=900').json({ meta: exploreMeta(), rows: await exploreRows(geoOf(req.query.geo)) });
+  }));
+  app.get('/api/explore-geo.json', route(async (req, res) => {
+    res.set('Cache-Control', 'public, max-age=86400').json(await exploreGeometry(geoOf(req.query.geo)));
+  }));
   app.get('/robots.txt', (_req, res) => res.type('text/plain').send(`User-agent: *\nDisallow: /check\nDisallow: /api/\nSitemap: ${config.siteUrl}/sitemap.xml\n`));
   app.get('/sitemap.xml', (_req, res) => {
     const urls = ['/', '/live', '/hotspots', '/areas', '/watch', '/about', ...LAYERS.map((l) => `/areas?by=${l.key}`),

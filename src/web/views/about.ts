@@ -26,6 +26,13 @@ export async function aboutPage(): Promise<string> {
       <p><strong>Areas.</strong> Each outage is placed in community board, City Council, State Assembly, State Senate and Congressional districts using the boundaries Con Edison publishes with its map, and in towns using New York State's civil boundaries.</p>
       <p><strong>Clustered points.</strong> When several outages sit very close together the utility sometimes draws them as one marker. Those count toward live totals but not toward the outage history.</p>
     </section>
+    <section class="card" id="demographics">
+      <h2>Neighborhood data</h2>
+      <p><strong>Census tracts</strong>: boundaries from the Census Bureau's TIGERweb (2020 tracts). Income, poverty, race and ethnicity, renting, housing units, building age and housing type come from the American Community Survey 5-year estimates for 2019–2023, which carry margins of error, especially for small tracts.</p>
+      <p><strong>2024 presidential vote</strong> (NYC only): NYC Board of Elections results by election district, placed into the tract that contains each district's centre.</p>
+      <p><strong>Weather</strong>: daily highs, lows, rain and wind gusts for Central Park from Open-Meteo, history and forecast.</p>
+      <p>Rates divide outages by housing units, a stand-in for Con Edison customers. The models are ordinary least squares regressions on the log of each tract's rate (or each day's count). They show associations, not causes. Tracts in the Rockaways (PSEG Long Island) and Westchester tracts with no Con Edison outages, many of them served by NYSEG, are left out.</p>
+    </section>
     <section class="card">
       <h2>Crew status</h2>
       <table class="tbl"><tbody>

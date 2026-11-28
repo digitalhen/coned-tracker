@@ -2,6 +2,7 @@ import { DISTRICTS, findDistrict, LAYERS, type LayerKey } from '../../lib/distri
 import { streetNear } from '../../lib/geocode.ts';
 import { fmtDate, fmtDur, fmtWhen } from '../../lib/time.ts';
 import { districtCard, districtTable, live, totals } from '../../stats/stats.ts';
+import { expectedByDistrict } from '../../stats/model.ts';
 import { bars } from '../charts.ts';
 import { fmtN, html, plural } from '../html.ts';
 import { layout } from '../layout.ts';
@@ -39,6 +40,8 @@ export async function areaPage(layer: LayerKey, id: string): Promise<string | nu
     return `${count}, ${len}`;
   })();
   const bounds = [d.bbox[2], d.bbox[0], d.bbox[3], d.bbox[1]].join(',');
+  const exp = (layer === 'cb' || layer === 'council' || layer === 'town' || layer === 'assembly') ? (await expectedByDistrict(layer)).get(id) : undefined;
+  const ratio = exp && exp.expected >= 20 ? exp.actual / exp.expected : null;
   const kind = info.singular.toLowerCase();
 
   const hero = html`<a class="back" href="/areas?by=${layer}">← ${info.plural}</a><br>
@@ -56,6 +59,7 @@ export async function areaPage(layer: LayerKey, id: string): Promise<string | nu
             <div class="stat"><span class="lbl">Typical length</span><span class="num" style="font-size:30px">${fmtDur(r.med)}</span><span class="small" style="font-weight:600;color:var(--${lenCmp.cls === 'warn' ? 'orange-fg' : lenCmp.cls === 'good' ? 'good-fg' : 'muted'})">${lenCmp.text}</span></div>
             <div class="stat"><span class="lbl">Lasted 6 h+</span><span class="num" style="font-size:30px">${fmtN(r.long6)}</span><span class="small" style="font-weight:600;color:var(--${longCmp.cls === 'warn' ? 'orange-fg' : longCmp.cls === 'good' ? 'good-fg' : 'muted'})">${longCmp.text}</span></div>
           </div>
+          ${ratio != null ? html`<div class="notice" style="font-size:14px">${ratio >= 1.2 ? html`<strong>${ratio.toFixed(1)}× the outages expected</strong> for neighborhoods with this kind of housing` : ratio < 0.85 ? html`<strong>${ratio.toFixed(1)}× the outages expected</strong>: fewer than neighborhoods with this kind of housing` : html`About as many outages as expected for neighborhoods with this kind of housing (${ratio.toFixed(1)}×)`} (about ${fmtN(exp!.expected)} expected, Con Edison tracts only). <a href="/insights#expected">How</a></div>` : ''}
           <p class="small muted">${fmtN(r.cust_hours)} customer-hours without power in all. ${C.now.n ? html`<strong>${plural(C.now.n, 'outage')} open now</strong> (${plural(C.now.cust, 'customer')}). <a href="/live?lat=${((d.bbox[0] + d.bbox[1]) / 2).toFixed(4)}&lng=${((d.bbox[2] + d.bbox[3]) / 2).toFixed(4)}">See the live map</a>` : 'No outages open right now.'}</p>
         </section>
         <section class="card">

@@ -37,7 +37,9 @@
       container: el, style: 'https://tiles.openfreemap.org/styles/' + (dark() ? 'dark' : 'positron'),
       center: center, zoom: zoom, attributionControl: { compact: true }, cooperativeGestures: window.innerWidth < 700,
     });
-    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    var isStatic = el.hasAttribute('data-static');
+    if (isStatic) { map.dragPan.disable(); map.touchZoomRotate.disable(); map.doubleClickZoom.disable(); map.keyboard.disable(); }
+    else map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
     // Let the page scroll past the map; wheel-zoom turns on once someone clicks into it.
     map.scrollZoom.disable();
     map.on('click', function () { map.scrollZoom.enable(); });

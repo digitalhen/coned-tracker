@@ -1,5 +1,7 @@
 import { biggestDays, headline, hourOfWeek, live, recentHours, usualByHourOfWeek } from '../../stats/stats.ts';
 import { hoursChart } from '../charts.ts';
+import { weatherModel } from '../../stats/model.ts';
+import { outlookStrip } from './insights.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen, nyParts } from '../../lib/time.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
@@ -9,7 +11,7 @@ const DAYPART = (h: number) => (h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 
 const DAYNAME: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
 
 export async function homePage(): Promise<string> {
-  const [L, H, days, usual, recent] = await Promise.all([live(), headline(), biggestDays(5), usualByHourOfWeek('coned'), recentHours('coned', 48)]);
+  const [L, H, days, usual, recent, W] = await Promise.all([live(), headline(), biggestDays(5), usualByHourOfWeek('coned'), recentHours('coned', 48), weatherModel().catch(() => null)]);
   const coned = L.utilities.find((x) => x.utility === 'coned');
   const now = new Date();
   const u = usual[hourOfWeek(now)];
@@ -17,9 +19,15 @@ export async function homePage(): Promise<string> {
   const p = nyParts(now);
 
   const hero = html`
-    <h1>Is your power out?</h1>
-    <p>Check your address against Con Edison's and PSEG Long Island's outage maps. See what the crew is doing and when it's likely to come back.</p>
-    ${searchForm()}`;
+    <div class="hero-text">
+      <h1>Is your power out?</h1>
+      <p>Check your address against Con Edison's and PSEG Long Island's outage maps. See what the crew is doing and when it's likely to come back.</p>
+      ${searchForm()}
+    </div>
+    <a class="hero-map" href="/live" aria-label="Open the live outage map">
+      <div class="map" data-map="live" data-src="/api/live.json" data-center="-73.6,40.78" data-zoom="8.3" data-bounds="-74.12,40.52,-72.75,41.05" data-static></div>
+      <span class="hero-map-cap"><b>${fmtN(L.custOut)}</b> out now · ${fmtN(L.nOutages)} outages <span aria-hidden="true">→</span></span>
+    </a>`;
 
   const body = html`<main data-autorefresh>
   <div class="grid cols-2">
@@ -52,6 +60,8 @@ export async function homePage(): Promise<string> {
     </section>
     <section class="card flush">
       <h2 style="margin-bottom:4px">Explore</h2>
+      <a class="row" href="/insights"><span class="stack"><span class="t">Who loses power, and why</span><span class="s">Outages by income, housing, race and 2024 vote, and the heat effect</span></span><span aria-hidden="true">→</span></a>
+      <a class="row" href="/explore"><span class="stack"><span class="t">Data explorer</span><span class="s">Compare outages with any neighborhood measure, tract by tract</span></span><span aria-hidden="true">→</span></a>
       <a class="row" href="/hotspots"><span class="stack"><span class="t">Hotspots</span><span class="s">Blocks that lose power again and again</span></span><span aria-hidden="true">→</span></a>
       <a class="row" href="/areas"><span class="stack"><span class="t">Report cards</span><span class="s">Your community board, council district or town, with CSV</span></span><span aria-hidden="true">→</span></a>
       <a class="row" href="/watch"><span class="stack"><span class="t">Alerts</span><span class="s">Get told when the power goes out at places you care about</span></span><span aria-hidden="true">→</span></a>
@@ -69,6 +79,11 @@ export async function homePage(): Promise<string> {
         <td class="muted">${fmtTime(d.peak_at)}</td><td class="r num">${fmtN(d.peak)}</td></tr>`)}
       </tbody></table>
     </section>
+    ${W && W.forecast.length ? html`<section class="card">
+      <div class="head"><h2>Outage outlook</h2><a class="small" href="/insights#weather">How it works →</a></div>
+      ${outlookStrip(W.forecast, W.typical)}
+      <p class="small muted">Expected Con Edison outages each day from the weather forecast. A typical day has about ${fmtN(W.typical)}.</p>
+    </section>` : ''}
    </div>
   </div>
 
@@ -77,6 +92,6 @@ export async function homePage(): Promise<string> {
   return layout({
     title: 'powerback · Is your power out? Live outages for NYC, Westchester and Long Island',
     description: `${fmtN(L.custOut)} customers are without power right now. Check your address, see crew status and when power is likely to be back.`,
-    path: '/', updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body,
+    path: '/', updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, scripts: ['/static/map.js'],
   });
 }

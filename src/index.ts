@@ -14,6 +14,8 @@ async function main() {
       startAlerts(bus);
     }
     startPoller();
+    const { startWeather } = await import('./ingest/weather.ts');
+    startWeather();
   }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

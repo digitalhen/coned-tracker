@@ -6,6 +6,7 @@
 // within the gap is the same episode; after that it is a new one.
 import { cellOf } from '../lib/geo.ts';
 import { regionOf, tag } from '../lib/districts.ts';
+import { tractAt } from '../lib/tracts.ts';
 import { config } from '../config.ts';
 
 export type Utility = 'coned' | 'pseg';
@@ -67,13 +68,14 @@ export type Episode = {
   wclegis: string | null;
   town: string | null;
   cell: string;
+  tract: string | null;
   dirty?: boolean;
 };
 
 export const COLUMNS = ['utility', 'key', 'incident_id', 'lat', 'lng', 'area', 'first_seen', 'last_seen', 'missing_since', 'ended_at', 'utility_start',
   'cust_now', 'cust_peak', 'cause', 'problem', 'crew', 'etr_first', 'etr_now', 'etr_changes', 't_assigned', 't_dispatched', 't_arrived',
   'seen_count', 'first_dir', 'last_dir', 'history', 'censored', 'region', 'borough', 'cb', 'council', 'assembly', 'senate', 'congress',
-  'wclegis', 'town', 'cell'] as const;
+  'wclegis', 'town', 'cell', 'tract'] as const;
 
 const STAGE: Record<string, number> = { ASN: 1, DSP: 2, ARR: 3 };
 
@@ -148,7 +150,7 @@ export class EpisodeTracker {
       history: [{ t: s.at.toISOString(), dir: s.directory, cust: p.cust, crew: p.crew, etr: p.etr?.toISOString() ?? null }],
       censored: this.firstEver,
       region: regionOf(tags), borough: tags.borough, cb: tags.cb, council: tags.council, assembly: tags.assembly, senate: tags.senate,
-      congress: tags.congress, wclegis: tags.wclegis, town: tags.town, cell: cellOf(p.lat, p.lng), dirty: true,
+      congress: tags.congress, wclegis: tags.wclegis, town: tags.town, cell: cellOf(p.lat, p.lng), tract: tractAt([p.lat, p.lng])?.id ?? null, dirty: true,
     };
     return e;
   }
