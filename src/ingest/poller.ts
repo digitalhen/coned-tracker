@@ -17,7 +17,9 @@ export const health: Record<string, { ok: boolean; at: string; error?: string; d
 async function tracker(u: Utility): Promise<EpisodeTracker> {
   let t = trackers.get(u);
   if (!t) {
-    t = new EpisodeTracker(u, await loadOpenEpisodes(u));
+    // The very first update for a utility holds outages that began before tracking did.
+    const first = (await pool.query('SELECT 1 FROM pb_snapshots WHERE utility=$1 LIMIT 1', [u])).rowCount === 0;
+    t = new EpisodeTracker(u, await loadOpenEpisodes(u), first);
     trackers.set(u, t);
   }
   return t;
