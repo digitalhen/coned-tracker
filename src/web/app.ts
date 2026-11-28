@@ -21,7 +21,7 @@ const route = (fn: H) => (req: Request, res: Response, next: NextFunction) => fn
 const page = (fn: (req: Request) => Promise<string | null>) => route(async (req, res) => {
   const out = await fn(req);
   if (out == null) return notFound(req, res);
-  res.set('Cache-Control', 'public, max-age=30').type('html').send(out);
+  res.set('Cache-Control', process.env.NODE_ENV === 'production' ? 'public, max-age=30' : 'no-store').type('html').send(out);
 });
 
 function notFound(req: Request, res: Response) {

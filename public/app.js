@@ -51,10 +51,11 @@
     var loc = form.querySelector('[data-locate]');
     if (loc) loc.addEventListener('click', function () {
       if (!navigator.geolocation) return;
-      loc.disabled = true; loc.lastChild.textContent = ' Finding you…';
+      var lm = form.querySelector('[data-locate-msg]');
+      loc.disabled = true; if (lm) lm.textContent = 'Finding you…';
       navigator.geolocation.getCurrentPosition(function (pos) {
         location.href = '/check?lat=' + pos.coords.latitude.toFixed(5) + '&lng=' + pos.coords.longitude.toFixed(5) + '&label=' + encodeURIComponent('Your location');
-      }, function () { loc.disabled = false; loc.lastChild.textContent = ' Location unavailable'; }, { enableHighAccuracy: true, timeout: 10000 });
+      }, function () { loc.disabled = false; if (lm) lm.textContent = 'Couldn\u2019t get your location. Type an address instead.'; }, { enableHighAccuracy: true, timeout: 10000 });
     });
   });
 

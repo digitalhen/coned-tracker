@@ -8,6 +8,7 @@ import { hoursChart } from '../charts.ts';
 import { fmtN, html, plural } from '../html.ts';
 import { layout } from '../layout.ts';
 import { crewWord } from './check.ts';
+import { areaTable } from './parts.ts';
 
 export function regionBounds(region: string): number[] | null {
   let ds = [] as typeof DISTRICTS.cb;
@@ -73,10 +74,8 @@ export async function livePage(req: Request): Promise<string> {
           <div class="head"><h2>By area that day</h2><span class="lbl">Outages · customers</span></div>
           ${dayRegions.map((r) => html`<div class="row"><span class="t">${r.region}</span><span class="stack right"><span class="num" style="font-size:17px">${fmtN(r.n)}</span><span class="s">${fmtN(r.cust)} customers</span></span></div>`)}
         </section>` : html`<section class="card flush">
-          <div class="head"><h2>By area</h2><span class="lbl">Out · outages</span></div>
-          ${L.regions.filter((r) => util === 'all' || r.utility === util).map((r) => html`<a class="row" href="/live?region=${encodeURIComponent(r.region)}${util !== 'all' ? `&u=${util}` : ''}">
-            <span class="stack"><span class="t">${r.region}</span><span class="s">${r.etr ? `most back by ${fmtWhen(r.etr)}` : r.out ? 'no estimate yet' : 'no outages'}</span></span>
-            <span class="stack right"><span class="num" style="font-size:17px">${fmtN(r.out)}</span><span class="s">${fmtN(r.outages)}</span></span></a>`)}
+          <div class="head" style="margin-bottom:4px"><h2>By area</h2></div>
+          ${areaTable(L.regions, util, (r) => `/live?region=${encodeURIComponent(r)}${util !== 'all' ? `&u=${util}` : ''}`)}
         </section>`}
         <section class="card"><div class="head"><h2>Last 48 hours</h2><span class="lbl">Con Edison</span></div>${hoursChart(recent, { height: 150 })}</section>
       </div>
