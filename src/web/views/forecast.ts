@@ -162,7 +162,6 @@ export async function forecastPage(req: Request): Promise<string> {
     <div class="grid cols-2">
       <section class="card">
         <span class="lbl">${label}${sel.partial ? ' · so far plus the rest of the day' : ''}</span>
-        ${actual?.has(sel.day) ? html`<p class="replay-actual">What happened: <b>${fmtN(actual.get(sel.day)!)}</b> outages started (${(actual.get(sel.day)! / sel.normal).toFixed(1)}× normal)</p>` : ''}
         <div class="fc-big"><b>~${fmtN(r10(sel.expected))}</b><span>Con Edison outages expected to start<br><span class="soft">likely ${fmtN(r10(sel.lo))}–${fmtN(r10(sel.hi))}</span></span></div>
         <div class="apt-deltas">
           <span class="chip ${sel.level === 'severe' ? 'bad' : sel.level === 'high' ? 'warn' : sel.level === 'low' ? 'good' : 'info'}">${sel.ratio >= 1.1 ? `${sel.ratio.toFixed(1)}× a normal ${wdName}` : sel.ratio <= 0.9 ? `Quieter than a normal ${wdName}` : `About a normal ${wdName}`} (${fmtN(Math.round(sel.normal))})</span>
