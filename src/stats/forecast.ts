@@ -141,8 +141,8 @@ function driverText(g: string, d: { tmax: number | null; tmin: number | null; gu
     case 'heat': return `High of ${Math.round(d.tmax ?? 0)}°F${d.tmin != null && d.tmin >= 72 ? `, staying above ${Math.round(d.tmin)}°F overnight` : ''}, after the last few days' heat`;
     case 'wind': return `Gusts up to ${Math.round(d.gust ?? 0)} mph`;
     case 'rain':
-      if (d.rain >= 0.1) return `${d.rain.toFixed(1)} in of rain${d.rainPrior >= 0.25 ? `, on top of ${d.rainPrior.toFixed(1)} in over the 2 days before` : ''}`;
-      if (d.rainPrior >= 0.25) return `Ground still wet: ${d.rainPrior.toFixed(1)} in of rain over the 2 days before${d.rain >= 0.01 ? `, a little more today` : ''}`;
+      if (d.rain >= 0.1) return `${d.rain.toFixed(1)} in of rain${d.rainPrior >= 0.25 ? `, on top of ${d.rainPrior.toFixed(1)} in over the 3 days before` : ''}`;
+      if (d.rainPrior >= 0.25) return `Ground still wet: ${d.rainPrior.toFixed(1)} in of rain over the 3 days before${d.rain >= 0.01 ? `, a little more today` : ''}`;
       return 'Showers';
     case 'winter': return d.snow >= 0.5 ? `${d.snow.toFixed(1)} inches of snow` : 'Cold, below freezing';
     default: return GROUP_NAMES[g] ?? g;
@@ -193,7 +193,7 @@ export async function forecast(now = new Date(), opts: { asOf?: boolean } = {}) 
       const temps = d.hours.map((h) => h.temp).filter((v): v is number => v != null);
       const gusts = d.hours.map((h) => h.gust).filter((v): v is number => v != null);
       const i0 = rows.findIndex((r) => r.ts.getTime() === d.hours[0].ts.getTime());
-      const rain72 = rows.slice(Math.max(0, i0 - 48), i0 + d.hours.length).reduce((s, r) => s + (r.precip ?? 0), 0);
+      const rain72 = rows.slice(Math.max(0, i0 - 72), i0 + d.hours.length).reduce((s, r) => s + (r.precip ?? 0), 0);
       const info = {
         tmax: temps.length ? Math.max(...temps) : null, tmin: temps.length ? Math.min(...temps) : null, gust: gusts.length ? Math.max(...gusts) : null,
         rain: d.hours.reduce((s, h) => s + (h.precip ?? 0), 0), snow: d.hours.reduce((s, h) => s + (h.snow ?? 0), 0), peakLoad: Math.max(...d.hours.map((h) => h.load)),
