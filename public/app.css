@@ -395,3 +395,10 @@ td.up { color: var(--orange-fg); font-weight: 600; }
 .fc-tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 .fc-strip > .past { opacity: .85; border-style: dashed; border-color: var(--border); }
 .fc-strip > .past[aria-current="date"] { border-style: solid; border-color: var(--ink); opacity: 1; }
+.fc-where-head { align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.fc-where-head h2 { margin: 2px 0 0; }
+.fc-where { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.fc-where .tbl { margin-top: 0; }
+.fc-where .tbl thead th { padding-top: 0; }
+@media (max-width: 760px) { .fc-where { grid-template-columns: 1fr; } }
+@media (min-width: 761px) { .fc-where .fc-map { height: 520px; } }

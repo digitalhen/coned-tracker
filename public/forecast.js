@@ -13,22 +13,44 @@
   var dark = (document.documentElement.getAttribute('data-theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark';
   var map = new maplibregl.Map({ container: el, style: 'https://tiles.openfreemap.org/styles/' + (dark ? 'dark' : 'positron'), center: [-73.88, 40.75], zoom: 9, attributionControl: { compact: true } });
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
-  var BREAKS = [0.9, 1.25, 1.6, 2.5], LABELS = ['Below normal', 'Normal', '1.25×+', '1.6×+', '2.5×+'];
-  var ramp = ['--track-soft', '--heat-1', '--heat-2', '--heat-3', '--heat-4'].map(css);
+  var BREAKS = [0.9, 1.6, 3, 6, 12], LABELS = ['Below normal', 'Normal', '1.6×+', '3×+', '6×+', '12×+'];
+  var ramp = ['--track-soft', '--heat-1', '--heat-2', '--heat-3', '--heat-4', '--heat-5'].map(css);
   var legend = document.querySelector('[data-fclegend]');
   if (legend) legend.innerHTML = '<span class="lbl">vs a normal day</span>' + ramp.map(function (c, i) { return '<span><i class="sw" style="background:' + c + ';border:1px solid var(--border)"></i>' + LABELS[i] + '</span>'; }).join('');
+  var mode = el.dataset.mode || 'pred', areas = [], actual = null, geo = {}, fc = null;
+  function feature(a) {
+    var n = actual ? actual[a.key] || 0 : 0;
+    var r = mode === 'act' ? n / Math.max(0.1, a.normal) : a.ratio;
+    var cls = 0; while (cls < 5 && r >= BREAKS[cls]) cls++;
+    var txt = mode === 'act' ? n + ' started · ' + r.toFixed(1) + '× normal (expected ~' + (a.expected >= 10 ? Math.round(a.expected) : (+a.expected).toFixed(1)) + ')'
+      : '~' + (a.expected >= 10 ? Math.round(a.expected) : (+a.expected).toFixed(1)) + ' outages expected · ' + (+a.ratio).toFixed(1) + '× normal';
+    return { type: 'Feature', properties: { name: a.name, txt: txt, c: ramp[cls], href: '/area/' + a.layer + '/' + a.id }, geometry: { type: 'MultiPolygon', coordinates: geo[a.key].map(function (ring) { return [decode(ring)]; }) } };
+  }
+  function paint() {
+    fc = { type: 'FeatureCollection', features: areas.filter(function (a) { return geo[a.key]; }).map(feature) };
+    var src = map.getSource('fc'); if (src) src.setData(fc);
+  }
+  function setMode(m) {
+    mode = m;
+    document.querySelectorAll('[data-wheremode]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.wheremode === m)); });
+    document.querySelectorAll('[data-wheretable]').forEach(function (t) { t.hidden = t.dataset.wheretable !== m; });
+    var h = document.querySelector('[data-where-title]');
+    if (h) h.textContent = h.textContent.replace(/where outages .*$/, m === 'act' ? 'where outages started' : 'where outages are likely');
+    try { var u = new URL(location.href); if (m === 'act') u.searchParams.set('where', 'act'); else u.searchParams.delete('where'); history.replaceState(null, '', u); } catch (e) {}
+    if (map.loaded()) paint();
+  }
+  document.querySelectorAll('[data-wheremode]').forEach(function (b) { b.addEventListener('click', function () { setMode(b.dataset.wheremode); }); });
   map.on('load', function () {
-    Promise.all([fetch('/api/forecast.json?day=' + encodeURIComponent(el.dataset.day) + (el.dataset.asof ? '&asof=' + encodeURIComponent(el.dataset.asof) : '')).then(function (r) { return r.json(); }), fetch('/api/forecast-geo.json').then(function (r) { return r.json(); })]).then(function (res) {
-      var areas = res[0].areas, geo = res[1];
-      var fc = { type: 'FeatureCollection', features: areas.filter(function (a) { return geo[a.key]; }).map(function (a) {
-        var cls = 0; while (cls < 4 && a.ratio >= BREAKS[cls]) cls++;
-        return { type: 'Feature', properties: { name: a.name, e: a.expected, r: a.ratio, c: ramp[cls], href: '/area/' + a.layer + '/' + a.id }, geometry: { type: 'MultiPolygon', coordinates: geo[a.key].map(function (ring) { return [decode(ring)]; }) } };
-      }) };
+    var qs = '?day=' + encodeURIComponent(el.dataset.day) + (el.dataset.asof ? '&asof=' + encodeURIComponent(el.dataset.asof) : '') + (el.dataset.reveal ? '&reveal=1' : '');
+    Promise.all([fetch('/api/forecast.json' + qs).then(function (r) { return r.json(); }), fetch('/api/forecast-geo.json').then(function (r) { return r.json(); })]).then(function (res) {
+      areas = res[0].areas; actual = res[0].actual; geo = res[1];
+      if (!actual && mode === 'act') mode = 'pred';
+      fc = { type: 'FeatureCollection', features: areas.filter(function (a) { return geo[a.key]; }).map(feature) };
       map.addSource('fc', { type: 'geojson', data: fc });
       map.addLayer({ id: 'fc', type: 'fill', source: 'fc', paint: { 'fill-color': ['get', 'c'], 'fill-opacity': 0.8, 'fill-outline-color': 'rgba(0,0,0,0.15)' } });
-      var pop = new maplibregl.Popup({ closeButton: false, maxWidth: '240px' });
+      var pop = new maplibregl.Popup({ closeButton: false, maxWidth: '260px' });
       map.on('mousemove', 'fc', function (e) { var p = e.features[0].properties; map.getCanvas().style.cursor = 'pointer';
-        pop.setLngLat(e.lngLat).setHTML('<strong>' + esc(p.name) + '</strong><br>~' + (p.e >= 10 ? Math.round(p.e) : (+p.e).toFixed(1)) + ' outages expected · ' + (+p.r).toFixed(1) + '× normal').addTo(map); });
+        pop.setLngLat(e.lngLat).setHTML('<strong>' + esc(p.name) + '</strong><br>' + esc(p.txt)).addTo(map); });
       map.on('mouseleave', 'fc', function () { map.getCanvas().style.cursor = ''; pop.remove(); });
       map.on('click', 'fc', function (e) { location.href = e.features[0].properties.href; });
       var b = [180, 90, -180, -90];

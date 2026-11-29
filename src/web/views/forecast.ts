@@ -117,6 +117,19 @@ export function parseAsOf(v: unknown): Date | null {
   return d.getTime() < Date.now() - 3600_000 && d.getTime() > Date.now() - 60 * 86_400_000 ? d : null;
 }
 
+/** Outages that started in each forecast area on a day (NY time). */
+export async function areaActual(day: string) {
+  const rows = await q(`SELECT cb, town, count(*)::int n FROM pb_episodes WHERE utility='coned' AND (first_seen AT TIME ZONE 'America/New_York')::date = $1::date GROUP BY 1, 2`, [day]);
+  const m = new Map<string, number>();
+  for (const r of rows) { const k = r.cb ? `cb:${r.cb}` : r.town ? `town:${r.town}` : null; if (k) m.set(k, (m.get(k) ?? 0) + r.n); }
+  return m;
+}
+/** Live: any day up to today. Replay: days before the replay date, or anything once revealed. */
+function canSeeActual(day: string, today: string, asOf: Date | null, reveal: boolean) {
+  if (!asOf) return day <= today;
+  return reveal || day < today;
+}
+
 async function actualByDay(from: string, to: string) {
   const rows = await q(`SELECT (first_seen AT TIME ZONE 'America/New_York')::date::text d, count(*)::int n FROM pb_episodes WHERE utility='coned'
     AND (first_seen AT TIME ZONE 'America/New_York')::date BETWEEN $1::date AND $2::date AND first_seen < now() GROUP BY 1`, [from, to]);
@@ -148,6 +161,8 @@ export async function forecastPage(req: Request): Promise<string> {
     revealedSel = { ...sel, hours: sel.hours.map((h) => ({ ...h, actual: h.ts.getTime() <= nowT ? by.get(h.ts.getTime()) ?? 0 : null })) };
   }
   const top = areas.slice(0, 12);
+  const actualAreas = canSeeActual(sel.day, today, asOf, reveal) ? await areaActual(sel.day) : null;
+  const whereMode: 'pred' | 'act' = actualAreas && (selPast || req.query.where === 'act') ? 'act' : 'pred';
   const worst = days.reduce((m, d) => (d.ratio > m.ratio ? d : m), days[0]);
   const issued = new Date(F.issuedAt);
   const label = sel.day === today ? 'Today' : fmtDate(dayDate(sel.day), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
@@ -190,16 +205,22 @@ export async function forecastPage(req: Request): Promise<string> {
     </div>
 
     <section class="card" id="where">
-      <span class="lbl">Where</span>
-      <h2>${label}: where outages are likely</h2>
-      <div class="grid cols-2" style="align-items:start">
-        <div><div class="fc-map" data-fcmap data-day="${sel.day}" data-asof="${asOf ? String(req.query.asof) : ''}" aria-label="Map of expected outages by area"></div>
+      <div class="head fc-where-head">
+        <div><span class="lbl">Where</span>
+        <h2 data-where-title>${label}: where outages ${whereMode === 'act' ? (selPast ? 'happened' : 'have started so far') : 'are likely'}</h2></div>
+        ${actualAreas ? html`<nav class="seg seg-sm" aria-label="Map shows"><button type="button" data-wheremode="pred" aria-pressed="${whereMode === 'pred'}">Prediction</button><button type="button" data-wheremode="act" aria-pressed="${whereMode === 'act'}">Actual</button></nav>` : ''}
+      </div>
+      <div class="fc-where">
+        <div><div class="fc-map" data-fcmap data-day="${sel.day}" data-asof="${asOf ? String(req.query.asof) : ''}" data-reveal="${reveal ? '1' : ''}" data-mode="${whereMode}" aria-label="Map of outages by area"></div>
           <div class="legend" data-fclegend></div></div>
-        <div class="scroll-x"><table class="tbl"><thead><tr><th>Area</th><th class="r">Expected</th><th class="r">vs normal</th></tr></thead><tbody>
+        <div class="scroll-x" data-wheretable="pred" ${whereMode === 'pred' ? '' : raw('hidden')}><table class="tbl"><thead><tr><th>Area</th><th class="r">Expected</th><th class="r">vs normal</th></tr></thead><tbody>
           ${top.map((a) => html`<tr><td><a href="/area/${a.layer}/${a.id}">${a.name}</a><br><span class="s">${a.label}</span></td><td class="r num">${a.expected >= 10 ? fmtN(Math.round(a.expected)) : a.expected.toFixed(1)}</td><td class="r num ${a.ratio >= 1.6 ? 'up' : ''}">${a.ratio.toFixed(1)}×</td></tr>`)}
         </tbody></table></div>
+        ${actualAreas ? html`<div class="scroll-x" data-wheretable="act" ${whereMode === 'act' ? '' : raw('hidden')}><table class="tbl"><thead><tr><th>Area</th><th class="r">Started</th><th class="r">Expected</th><th class="r">vs normal</th></tr></thead><tbody>
+          ${areas.map((a) => ({ ...a, n: actualAreas.get(a.key) ?? 0 })).sort((x, y) => y.n - x.n).slice(0, 12).map((a) => html`<tr><td><a href="/area/${a.layer}/${a.id}">${a.name}</a><br><span class="s">${a.label}</span></td><td class="r num"><b>${fmtN(a.n)}</b></td><td class="r num soft">${a.expected >= 10 ? fmtN(Math.round(a.expected)) : a.expected.toFixed(1)}</td><td class="r num ${a.n / Math.max(0.1, a.normal) >= 1.6 ? 'up' : ''}">${(a.n / Math.max(0.1, a.normal)).toFixed(1)}×</td></tr>`)}
+        </tbody></table></div>` : ''}
       </div>
-      <p class="small soft">Each neighborhood takes a different share of outages depending on the weather. Wind hits places with overhead wires and big trees (Westchester, Staten Island, eastern Queens) much harder. In heat, the July heat wave fell hardest on Ozone Park, Howard Beach, Staten Island's North Shore and New Rochelle. We split ${label === 'Today' ? 'today' : 'the day'}'s forecast by its mix of weather and spread each part using those shares. The wind shares were tested on the November storm. Heat geography comes mostly from one event, so treat it as a rough guide.</p>
+      <p class="small soft">Each neighborhood takes a different share of outages depending on the weather. Wind hits places with overhead wires and big trees (Westchester, Staten Island, eastern Queens) much harder. In heat, the July heat wave fell hardest on Ozone Park, Howard Beach, Staten Island's North Shore and New Rochelle. We split ${label === 'Today' ? 'today' : 'the day'}'s forecast by its mix of weather and spread each part using those shares. The wind shares were tested on the November storm. Heat geography comes mostly from one event, so treat it as a rough guide.${actualAreas ? ' Actual counts outages that started in each area that day.' : ''}</p>
     </section>
 
     ${!asOf || reveal ? trackRecord() : ''}
@@ -220,13 +241,15 @@ export async function forecastPage(req: Request): Promise<string> {
 const slim = ({ hours, ...d }: ForecastDay) => ({ ...d, hours: hours.map((h) => ({ t: Math.round(h.ts.getTime() / 1000), expected: +h.expected.toFixed(2), normal: +h.normal.toFixed(2), actual: h.actual })) });
 
 /** JSON for the forecast map and API users. */
-export async function forecastJson(day?: string, asof?: string) {
+export async function forecastJson(day?: string, asof?: string, reveal = false) {
   const asOf = parseAsOf(asof);
   const F = asOf ? await forecast(asOf, { asOf: true }) : await forecast();
-  const sel = F.days.find((d) => d.day === day) ?? F.days[0];
+  const sel = [...F.history, ...F.days].find((d) => d.day === day) ?? F.days[0];
+  const actual = sel && F.days[0] && canSeeActual(sel.day, F.days[0].day, asOf, reveal && !!asOf) ? Object.fromEntries(await areaActual(sel.day)) : null;
   return {
     issuedAt: F.issuedAt, loadIssued: F.loadIssued, model: F.model,
     days: F.days.map(slim), history: F.history.map(slim),
     areas: sel ? areaForecast(sel).map((a) => ({ key: a.key, layer: a.layer, id: a.id, name: a.name, expected: +a.expected.toFixed(2), normal: +a.normal.toFixed(2), ratio: +a.ratio.toFixed(2) })) : [],
+    actual,
   };
 }
