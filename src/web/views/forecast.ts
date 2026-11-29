@@ -60,15 +60,17 @@ function hourlyBars(d: ForecastDay, revealed = false): Html {
     const x = L + i * bw + 1, w = Math.max(1, bw - 2);
     const norm = Math.min(h.normal, h.expected), extra = Math.max(0, h.expected - h.normal);
     const past = h.ts.getTime() + 3600_000 <= nowH;
-    let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
+    let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"/>`;
     if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"/>`;
-    if (h.actual != null) s += `<rect x="${(x + w * 0.36).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.28).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--blue)"><title>${fmtTime(h.ts)}: ${h.actual} started</title></rect>`;
+    if (h.actual != null) s += `<rect x="${(x + w * 0.36).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.28).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--blue)"/>`;
+    // Full-height hover target for the tooltip (public/forecast.js).
+    s += `<rect class="hit" x="${(L + i * bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${Hh - T - B}" fill="transparent" data-t="${fmtTime(h.ts)}" data-e="${h.expected.toFixed(1)}" data-n="${h.normal.toFixed(1)}"${h.actual != null ? ` data-a="${h.actual}"` : ''}/>`;
     return s;
   }).join('');
   const ticks = [0, max / 2, max].map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtN(v)}</text>`).join('');
   const xt = d.hours.map((h, i) => [nyParts(h.ts).h, i] as const).filter(([hr]) => hr % 6 === 0)
     .map(([hr, i]) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${Hh - 6}" text-anchor="middle">${hr === 0 ? '12am' : hr === 12 ? 'noon' : hr < 12 ? `${hr}am` : `${hr - 12}pm`}</text>`).join('');
-  return html`<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Expected outages by hour, normal part and extra from the weather">${raw(ticks + bars + xt)}</svg>
+  return html`<div class="fc-hover" data-fchover><svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Expected outages by hour, normal part and extra from the weather">${raw(ticks + bars + xt)}</svg><div class="fc-tip" hidden></div></div>
     <div class="legend"><span><i style="background:var(--track)"></i>Normal for this day</span><span><i style="background:var(--orange)"></i>Extra from the weather</span>${d.partial || revealed ? html`<span><i style="background:var(--blue)"></i>Actually started${d.partial && !revealed ? ' so far' : ''}</span>` : ''}</div>`;
 }
 

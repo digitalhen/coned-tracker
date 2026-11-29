@@ -388,3 +388,8 @@ td.up { color: var(--orange-fg); font-weight: 600; }
 .replay-banner a { color: inherit; font-weight: 600; }
 .fc-strip .act { font-size: 12px; font-weight: 700; color: var(--blue-deep); }
 .replay-actual { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--blue-soft); color: var(--blue-deep); font-size: 14px; }
+.fc-hover { position: relative; }
+.fc-hover .hit { cursor: crosshair; }
+.fc-hover .hit.on { fill: var(--ink); fill-opacity: .07; }
+.fc-tip { position: absolute; top: -6px; transform: translateY(-100%); pointer-events: none; z-index: 5; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap; }
+.fc-tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }

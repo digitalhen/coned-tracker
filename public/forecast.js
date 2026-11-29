@@ -37,3 +37,26 @@
     });
   });
 })();
+
+// Hourly chart tooltip.
+(function () {
+  'use strict';
+  document.querySelectorAll('[data-fchover]').forEach(function (box) {
+    var tip = box.querySelector('.fc-tip'), svg = box.querySelector('svg'), on = null;
+    function show(r) {
+      if (on) on.classList.remove('on'); on = r; r.classList.add('on');
+      var d = r.dataset, e = +d.e, n = +d.n, extra = Math.max(0, e - n);
+      tip.innerHTML = '<b>' + d.t + '</b>' +
+        '<span><i style="background:var(--orange)"></i>Expected <b>' + e.toFixed(1) + '</b></span>' +
+        '<span><i style="background:var(--track)"></i>Normal ' + n.toFixed(1) + (extra > 0.05 ? ' · +' + extra.toFixed(1) + ' from the weather' : '') + '</span>' +
+        (d.a != null ? '<span><i style="background:var(--blue)"></i>Started <b>' + d.a + '</b></span>' : '');
+      tip.hidden = false;
+      var br = box.getBoundingClientRect(), rr = r.getBoundingClientRect();
+      var x = rr.left - br.left + rr.width / 2, tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(br.width - tw, x - tw / 2)) + 'px';
+    }
+    svg.addEventListener('mousemove', function (ev) { if (ev.target.classList && ev.target.classList.contains('hit')) show(ev.target); });
+    svg.addEventListener('touchstart', function (ev) { var t = document.elementFromPoint(ev.touches[0].clientX, ev.touches[0].clientY); if (t && t.classList.contains('hit')) show(t); }, { passive: true });
+    svg.addEventListener('mouseleave', function () { tip.hidden = true; if (on) on.classList.remove('on'); on = null; });
+  });
+})();
