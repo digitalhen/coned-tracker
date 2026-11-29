@@ -62,7 +62,7 @@ function hourlyBars(d: ForecastDay, revealed = false): Html {
     const past = h.ts.getTime() + 3600_000 <= nowH;
     let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
     if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"/>`;
-    if (h.actual != null) s += `<rect x="${(x + w * 0.25).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.5).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--blue)"><title>${fmtTime(h.ts)}: ${h.actual} started</title></rect>`;
+    if (h.actual != null) s += `<rect x="${(x + w * 0.36).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.28).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--blue)"><title>${fmtTime(h.ts)}: ${h.actual} started</title></rect>`;
     return s;
   }).join('');
   const ticks = [0, max / 2, max].map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtN(v)}</text>`).join('');
