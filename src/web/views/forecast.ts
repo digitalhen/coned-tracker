@@ -30,6 +30,23 @@ export function forecastStrip(days: ForecastDay[], opts: { selected?: string; li
   })}</div>`;
 }
 
+/** Forward-looking chart (home page): yesterday and today's starts, then the expected week, plus the day strip. */
+export function forecastModule(days: ForecastDay[]): Html {
+  const worst = days.reduce((m, d) => (d.ratio > m.ratio ? d : m), days[0]);
+  const today = days[0].day;
+  const when = worst.day === today ? 'Today' : fmtDate(dayDate(worst.day), { weekday: 'long', timeZone: 'UTC' });
+  return html`<div class="fcchart" data-fcchart data-view="week">
+    <div class="head" style="margin-bottom:6px">
+      <span class="lbl">New outages per hour · Con Edison</span>
+      <nav class="seg seg-sm" aria-label="Time range"><button type="button" data-view-btn="48h" aria-pressed="false">48 hours</button><button type="button" data-view-btn="week" aria-pressed="true">Week</button></nav>
+    </div>
+    <p class="fc-headline">${worst.ratio >= 1.6 ? html`<b>${when}</b> looks ${worst.level === 'severe' ? 'bad' : 'busy'}: about ${fmtN(r10(worst.expected))} outages, ${worst.ratio.toFixed(1)}× normal${worst.drivers[0] ? html`, mostly from ${worst.drivers[0].label.toLowerCase()}` : ''}.` : html`No unusual days in the forecast. Expect about ${fmtN(r10(days[0].expected))} outages today.`}</p>
+    <div class="plot" data-plot></div>
+    <div class="chart-legend" data-legend></div>
+    ${forecastStrip(days.slice(0, 7))}
+  </div>`;
+}
+
 /** Hourly bars: normal-day portion plus the extra from the weather, with what actually happened so far today. */
 function hourlyBars(d: ForecastDay): Html {
   const W = 640, Hh = 170, L = 34, B = 22, T = 8, n = d.hours.length;
@@ -158,13 +175,15 @@ export async function forecastPage(req: Request): Promise<string> {
     path: '/forecast', canonical: '/forecast', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/forecast.js'], image: '/og/forecast.png', jsonld });
 }
 
+const slim = ({ hours, ...d }: ForecastDay) => ({ ...d, hours: hours.map((h) => ({ t: Math.round(h.ts.getTime() / 1000), expected: +h.expected.toFixed(2), normal: +h.normal.toFixed(2), actual: h.actual })) });
+
 /** JSON for the forecast map and API users. */
 export async function forecastJson(day?: string) {
   const F = await forecast();
   const sel = F.days.find((d) => d.day === day) ?? F.days[0];
   return {
     issuedAt: F.issuedAt, loadIssued: F.loadIssued, model: F.model,
-    days: F.days.map(({ hours, ...d }) => ({ ...d, hours: hours.map((h) => ({ t: h.ts, expected: +h.expected.toFixed(2), normal: +h.normal.toFixed(2), actual: h.actual })) })),
+    days: F.days.map(slim), history: F.history.map(slim),
     areas: sel ? areaForecast(sel).map((a) => ({ key: a.key, layer: a.layer, id: a.id, name: a.name, expected: +a.expected.toFixed(2), normal: +a.normal.toFixed(2), ratio: +a.ratio.toFixed(2) })) : [],
   };
 }

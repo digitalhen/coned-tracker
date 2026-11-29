@@ -153,18 +153,20 @@ export async function forecast(now = new Date()) {
     const today = nyDayKey(now);
     const p = nyParts(now);
     const midnight = nyDate(p.y, p.m, p.d);
-    const obs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 GROUP BY 1`, [midnight]);
+    const yp = nyParts(new Date(midnight.getTime() - 12 * H));
+    const ymid = nyDate(yp.y, yp.m, yp.d), yday = nyDayKey(ymid);
+    const obs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 GROUP BY 1`, [ymid]);
     const obsBy = new Map(obs.map((r) => [new Date(r.h).getTime(), r.n]));
     const nowH = Math.floor(now.getTime() / H) * H;
 
     const byDay = new Map<string, { hours: ForecastHour[]; regimes: Record<string, number>; logs: Record<string, number>[]; base: number[]; totals: number[] }>();
     rows.forEach((r, i) => {
       const f = feats[i]; if (!f) return;
-      const day = nyDayKey(r.ts); if (day < today) return;
+      const day = nyDayKey(r.ts); if (day < yday) return;
       const pr = predictHour(f.X);
       const d = byDay.get(day) ?? { hours: [], regimes: {}, logs: [], base: [], totals: [] };
       const past = r.ts.getTime() < nowH;
-      d.hours.push({ ts: r.ts, expected: pr.total, normal: pr.base, actual: day === today && r.ts.getTime() <= nowH ? obsBy.get(r.ts.getTime()) ?? 0 : null,
+      d.hours.push({ ts: r.ts, expected: pr.total, normal: pr.base, actual: r.ts.getTime() <= nowH ? obsBy.get(r.ts.getTime()) ?? 0 : null,
         temp: r.temp, gust: r.gust, precip: r.precip, snow: r.snow, load: f.load, loadEst: f.loadEst, wxForecast: r.wxForecast });
       for (const [g, v] of Object.entries(pr.regimes)) d.regimes[g] = (d.regimes[g] ?? 0) + v;
       d.logs.push(pr.logs); d.base.push(pr.base); d.totals.push(pr.total);
@@ -175,7 +177,7 @@ export async function forecast(now = new Date()) {
     const logged = await q(`SELECT DISTINCT ON (day) day::text, expected FROM pb_forecast_log WHERE issued_at <= $1 AND day >= $2::date ORDER BY day, issued_at DESC`, [new Date(now.getTime() - 24 * H), today]).catch(() => []);
     const prev = new Map(logged.map((r) => [r.day, Number(r.expected)]));
 
-    const days: ForecastDay[] = [];
+    const days: ForecastDay[] = [], history: ForecastDay[] = [];
     for (const [day, d] of [...byDay].sort()) {
       if (d.hours.length < 20) continue; // the forecast's last, partial day
       const expected = d.totals.reduce((s, v) => s + v, 0), baseSum = d.base.reduce((s, v) => s + v, 0);
@@ -198,18 +200,19 @@ export async function forecast(now = new Date()) {
         return { group: g, label: GROUP_NAMES[g], mult, dir: (mult >= 1 ? 'up' : 'down') as Driver['dir'], text: driverText(g, { ...info, rain: g === 'rain' ? rain72 : info.rain }, mult >= 1) };
       }).filter((x) => x.mult >= 1.1 || x.mult <= 0.9).sort((a, b) => Math.abs(Math.log(b.mult)) - Math.abs(Math.log(a.mult)));
       const isToday = day === today;
-      const observed = isToday ? d.hours.reduce((s, h) => s + (h.actual ?? 0), 0) : null;
+      const isPast = day < today;
+      const observed = isToday || isPast ? d.hours.reduce((s, h) => s + (h.actual ?? 0), 0) : null;
       // Today: what's already happened plus the model for the hours still to come.
       const rest = isToday ? d.hours.filter((h) => h.ts.getTime() > nowH).reduce((s, h) => s + h.expected, 0) : 0;
       const exp = isToday ? observed! + rest : expected;
       const span = isToday ? rest : expected;
-      days.push({ day, expected: exp, lo: (isToday ? observed! : 0) + span * MODEL.band.p10, hi: (isToday ? observed! : 0) + span * MODEL.band.p90, normal,
+      (isPast ? history : days).push({ day, expected: exp, lo: (isToday ? observed! : 0) + span * MODEL.band.p10, hi: (isToday ? observed! : 0) + span * MODEL.band.p90, normal,
         ratio: exp / normal, level: levelOf(exp / normal), observed, partial: isToday, ...info, drivers,
         regimes: Object.fromEntries(Object.entries(d.regimes).map(([g, v]) => [g, (v / expected) * exp])), hours: d.hours,
         moved: prev.has(day) ? exp - prev.get(day)! : null });
     }
     const issuedAt = (await kvGet<string>('forecast:wx_at')) ?? now.toISOString();
-    return { issuedAt, loadIssued, model: { version: MODEL.version, trained: MODEL.trained }, days };
+    return { issuedAt, loadIssued, model: { version: MODEL.version, trained: MODEL.trained }, days, history };
   });
 }
 

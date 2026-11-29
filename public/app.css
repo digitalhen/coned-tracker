@@ -374,3 +374,13 @@ td.up { color: var(--orange-fg); font-weight: 600; }
 @media (max-width: 640px) { .fc-big b { font-size: 36px; } .fc-map { height: 280px; } }
 .grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 760px) { .grid.cols-3 { grid-template-columns: 1fr; } }
+.fcchart { display: flex; flex-direction: column; gap: 8px; }
+.fcchart .fc-headline { margin: 0; font-size: 15px; }
+.fcchart .fc-strip { margin-top: 4px; }
+.fcchart .fc-strip .w { display: none; }
+.fcchart .fc-strip { grid-auto-flow: row; grid-template-columns: repeat(7, minmax(0, 1fr)); overflow: visible; gap: 4px; }
+.fcchart .fc-strip > a { padding: 7px 6px; gap: 2px; }
+.fcchart .fc-strip .d small { display: block; }
+.fcchart .fc-strip .n { font-size: 15px; }
+.fcchart .fc-strip .r { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 520px) { .fcchart .fc-strip .d small, .fcchart .fc-strip .r { display: none; } .fcchart .fc-strip .n { font-size: 13px; } }

@@ -1,6 +1,6 @@
 import { biggestDays, headline, hourOfWeek, live, recentHours, usualByHourOfWeek } from '../../stats/stats.ts';
 import { forecast } from '../../stats/forecast.ts';
-import { forecastStrip } from './forecast.ts';
+import { forecastModule } from './forecast.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen, nyParts } from '../../lib/time.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
@@ -46,6 +46,11 @@ export async function homePage(): Promise<string> {
       <div style="margin-top:6px">${chartWidget({ title: 'Customers out', layers: ['coned', 'pseg', 'usual'] })}<a class="small" href="/charts">Add weather, storms and grid demand →</a></div>
       <a href="/live" style="font-weight:600;font-size:14px">See them on the live map →</a>
     </section>
+    ${W && W.days.length ? html`<section class="card">
+      <div class="head"><h2>Next 7 days</h2><a class="small" href="/forecast">Why and where →</a></div>
+      ${forecastModule(W.days)}
+      <p class="small muted">Blue bars are outages that started each hour. The orange line is what we expect from the weather and NYISO's demand forecast; grey is a normal day. Tap a day for the details.</p>
+    </section>` : ''}
     <section class="card">
       <div>
         <div class="lbl">What ${fmtN(H.n)} past outages tell us</div>
@@ -83,11 +88,7 @@ export async function homePage(): Promise<string> {
         <td class="muted">${fmtTime(d.peak_at)}</td><td class="r num">${fmtN(d.peak)}</td></tr>`)}
       </tbody></table>
     </section>
-    ${W && W.days.length ? html`<section class="card">
-      <div class="head"><h2>Outage forecast</h2><a class="small" href="/forecast">Why and where →</a></div>
-      ${forecastStrip(W.days.slice(0, 7))}
-      <p class="small muted">Expected Con Edison outages each day from the weather and NYISO demand forecasts. Orange is the extra above a normal day.</p>
-    </section>` : ''}
+
    </div>
   </div>
 
@@ -96,7 +97,7 @@ export async function homePage(): Promise<string> {
   return layout({
     title: 'powerback · Is your power out? Live outages for NYC, Westchester and Long Island',
     description: `${fmtN(L.custOut)} customers are without power right now. Check your address, see crew status and when power is likely to be back.`,
-    path: '/', image: '/og/home.png', jsonld: [{ '@type': 'FAQPage', mainEntity: homeFaq(L, H).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }], updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, charts: true, scripts: ['/static/map.js'],
+    path: '/', image: '/og/home.png', jsonld: [{ '@type': 'FAQPage', mainEntity: homeFaq(L, H).map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) }], updatedAt: L.at, stale: L.utilities.some((x) => x.stale), hero, body, maps: true, charts: true, scripts: ['/static/map.js', '/static/fcchart.js'],
   });
 }
 
