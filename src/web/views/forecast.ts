@@ -148,6 +148,7 @@ export async function forecastPage(req: Request): Promise<string> {
   const body = html`<main>
     <section class="card flush" style="padding-bottom:12px">
       ${forecastStrip(days, { selected: sel.day, qs, actual })}
+      <p class="small muted" style="margin:8px 2px 0">Compared with a normal day of the same weekday: <b>Quiet</b> 0.75× or less · <b>Normal</b> · <b style="color:var(--orange-fg)">High</b> 1.6× or more · <b style="color:var(--bad-fg)">Very high</b> 3× or more.</p>
     </section>
     <div class="grid cols-2">
       <section class="card">

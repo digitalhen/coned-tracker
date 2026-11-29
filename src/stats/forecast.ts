@@ -132,7 +132,7 @@ export type ForecastDay = {
   loadSrc: 'actual' | 'forecast' | 'estimated'; drivers: Driver[]; regimes: Record<string, number>; hours: ForecastHour[]; moved: number | null;
 };
 
-const levelOf = (r: number): ForecastDay['level'] => (r >= 3 ? 'severe' : r >= 1.6 ? 'high' : r <= 0.75 ? 'low' : 'normal');
+const levelOf = (x: number): ForecastDay['level'] => { const r = Math.round(x * 10) / 10; return r >= 3 ? 'severe' : r >= 1.6 ? 'high' : r <= 0.75 ? 'low' : 'normal'; };
 
 function driverText(g: string, d: { tmax: number | null; tmin: number | null; gust: number | null; rain: number; rainPrior: number; snow: number; peakLoad: number; loadSrc: string }, up: boolean) {
   const src = d.loadSrc === 'forecast' ? 'NYISO forecast' : d.loadSrc === 'actual' ? 'NYISO' : 'estimated from the weather';
