@@ -1,6 +1,6 @@
 import { biggestDays, headline, hourOfWeek, live, recentHours, usualByHourOfWeek } from '../../stats/stats.ts';
-import { weatherModel } from '../../stats/model.ts';
-import { outlookStrip } from './insights.ts';
+import { forecast } from '../../stats/forecast.ts';
+import { forecastStrip } from './forecast.ts';
 import { fmtDate, fmtDur, fmtTime, fmtWhen, nyParts } from '../../lib/time.ts';
 import { fmtN, html, pct } from '../html.ts';
 import { layout } from '../layout.ts';
@@ -11,7 +11,7 @@ const DAYPART = (h: number) => (h < 5 ? 'night' : h < 12 ? 'morning' : h < 17 ? 
 const DAYNAME: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
 
 export async function homePage(): Promise<string> {
-  const [L, H, days, usual, recent, W] = await Promise.all([live(), headline(), biggestDays(5), usualByHourOfWeek('coned'), recentHours('coned', 48), weatherModel().catch(() => null)]);
+  const [L, H, days, usual, recent, W] = await Promise.all([live(), headline(), biggestDays(5), usualByHourOfWeek('coned'), recentHours('coned', 48), forecast().catch(() => null)]);
   const coned = L.utilities.find((x) => x.utility === 'coned');
   const now = new Date();
   const u = usual[hourOfWeek(now)];
@@ -83,10 +83,10 @@ export async function homePage(): Promise<string> {
         <td class="muted">${fmtTime(d.peak_at)}</td><td class="r num">${fmtN(d.peak)}</td></tr>`)}
       </tbody></table>
     </section>
-    ${W && W.forecast.length ? html`<section class="card">
-      <div class="head"><h2>Outage outlook</h2><a class="small" href="/insights#weather">How it works →</a></div>
-      ${outlookStrip(W.forecast, W.typical)}
-      <p class="small muted">Expected Con Edison outages each day from the weather forecast. A typical day has about ${fmtN(W.typical)}.</p>
+    ${W && W.days.length ? html`<section class="card">
+      <div class="head"><h2>Outage forecast</h2><a class="small" href="/forecast">Why and where →</a></div>
+      ${forecastStrip(W.days.slice(0, 7))}
+      <p class="small muted">Expected Con Edison outages each day from the weather and NYISO demand forecasts. Orange is the extra above a normal day.</p>
     </section>` : ''}
    </div>
   </div>

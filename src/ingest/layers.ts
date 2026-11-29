@@ -4,6 +4,8 @@ import zlib from 'node:zlib';
 import { q } from '../db.ts';
 import { getJson, limiter } from './fetch.ts';
 import { UA } from '../config.ts';
+import { nyDate } from '../lib/time.ts';
+import { logForecast } from '../stats/forecast.ts';
 
 const W = 'latitude=40.78&longitude=-73.97&hourly=temperature_2m,apparent_temperature,precipitation,snowfall,wind_gusts_10m&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch&timezone=GMT';
 
@@ -104,6 +106,32 @@ export async function refreshLoad(start = '2026-02-15') {
   })));
 }
 
+// NYISO's load forecast: issued each morning for that day and the next five, hourly, local time.
+export async function refreshLoadForecast() {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+  const days = [today, new Date(Date.parse(today) - 86_400_000).toISOString().slice(0, 10)];
+  for (const day of days) {
+    const r = await fetch(`http://mis.nyiso.com/public/csv/isolf/${day.replace(/-/g, '')}isolf.csv`, { headers: { 'User-Agent': UA } });
+    if (!r.ok) continue;
+    const lines = (await r.text()).trim().split('\n');
+    const head = lines[0].split(',').map((x) => x.replace(/"/g, ''));
+    const iNyc = head.indexOf('N.Y.C.'), iLi = head.indexOf('Longil');
+    const vals: unknown[] = [], ph: string[] = [];
+    for (const line of lines.slice(1)) {
+      const c = line.split(',').map((x) => x.replace(/"/g, ''));
+      const m = c[0].match(/(\d+)\/(\d+)\/(\d+) (\d+):/); if (!m) continue;
+      const ts = nyDate(+m[3], +m[1], +m[2], +m[4]);
+      for (const [zone, i] of [['nyc', iNyc], ['li', iLi]] as const) {
+        const k = vals.length; vals.push(ts, zone, Number(c[i]), day); ph.push(`($${k + 1},$${k + 2},$${k + 3},$${k + 4})`);
+      }
+    }
+    if (ph.length) await q(`INSERT INTO pb_load_forecast (ts, zone, mw, issued) VALUES ${ph.join(',')}
+      ON CONFLICT (ts, zone) DO UPDATE SET mw=EXCLUDED.mw, issued=EXCLUDED.issued WHERE pb_load_forecast.issued <= EXCLUDED.issued`, vals);
+    return day;
+  }
+  return null;
+}
+
 // NWS watches/warnings/advisories for the counties and forecast zones we cover.
 const UGCS = ['NYC005', 'NYC047', 'NYC061', 'NYC081', 'NYC085', 'NYC119', 'NYC059', 'NYC103',
   'NYZ072', 'NYZ073', 'NYZ074', 'NYZ075', 'NYZ176', 'NYZ178', 'NYZ071', 'NYZ078', 'NYZ079', 'NYZ080', 'NYZ081', 'NYZ177', 'NYZ179'];
@@ -136,7 +164,9 @@ export async function refreshAlerts(start = '2026-02-01') {
 }
 
 export function startLayers() {
-  const run = () => Promise.allSettled([refreshWeatherHourly(), refreshLoad(), refreshAlerts()]).then((r) => r.forEach((x) => x.status === 'rejected' && console.error('[layers]', String(x.reason).slice(0, 200))));
+  const run = () => Promise.allSettled([refreshWeatherHourly(), refreshLoad(), refreshAlerts(), refreshLoadForecast()])
+    .then((r) => r.forEach((x) => x.status === 'rejected' && console.error('[layers]', String(x.reason).slice(0, 200))))
+    .then(() => logForecast().catch((e) => console.error('[forecast]', String(e).slice(0, 200))));
   run();
   setInterval(run, 60 * 60_000);
 }

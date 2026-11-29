@@ -2,6 +2,8 @@ import { fmtDate, fmtDur } from '../../lib/time.ts';
 import { live } from '../../stats/stats.ts';
 import { expectedByDistrict, expectedOutages, incomeRegression, quintiles, repeatRisk, startHeatmap, survival, tractRows, VARS, weatherModel } from '../../stats/model.ts';
 import { bars, hbars, heatmap, survivalChart } from '../charts.ts';
+import { forecast } from '../../stats/forecast.ts';
+import { forecastStrip } from './forecast.ts';
 import { fmtN, html, pct, type Html } from '../html.ts';
 import { findDistrict } from '../../lib/districts.ts';
 import { layout } from '../layout.ts';
@@ -45,7 +47,7 @@ export function outlookStrip(fc: { day: string; tmax: number; expected: number; 
 }
 
 export async function insightsPage(): Promise<string> {
-  const [L, T, reg, W, heat, rep, surv] = await Promise.all([live(), tractRows(), incomeRegression(), weatherModel(), startHeatmap(), repeatRisk(), survival()]);
+  const [L, T, reg, W, heat, rep, surv, FC] = await Promise.all([live(), tractRows(), incomeRegression(), weatherModel(), startHeatmap(), repeatRisk(), survival(), forecast().catch(() => null)]);
   const sh = await quintiles('small_homes');
   const ratioHomes = sh[4].rate / sh[0].rate;
   const coef = (n: string) => reg.full.coef.find((c) => c.name === n)!;
@@ -110,8 +112,8 @@ export async function insightsPage(): Promise<string> {
       <section class="card">
         <span class="lbl">Outage outlook</span>
         <h2>The next 7 days</h2>
-        ${outlookStrip(W.forecast, W.typical)}
-        <p class="small muted">Expected Con Edison outages starting each day, from the weather model and the Open-Meteo forecast. A typical day has about ${fmtN(W.typical)}. On ${pct(W.within)} of past days the real count fell inside the model's 80% range. It's a rough guide, not a promise.</p>
+        ${FC && FC.days.length ? forecastStrip(FC.days.slice(0, 7)) : ''}
+        <p class="small muted">Expected Con Edison outages each day from the hourly forecast model (weather plus NYISO demand). <a href="/forecast">Full forecast, why and where →</a></p>
       </section>
     </div>
 

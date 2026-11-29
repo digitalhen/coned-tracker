@@ -43,6 +43,14 @@ export function ogRoutes(app: Express) {
     const x = sh[4].rate / sh[0].rate;
     return { key: 'insights', ttl: 3600_000, card: { kicker: 'Insights', title: 'Who loses power in New York, and why: housing, income, race, vote and heat', big: `${x.toFixed(0)}×`, bigLabel: 'more outages in neighborhoods of houses than of apartments' } };
   });
+  r('/og/forecast.png', async () => {
+    const { forecast } = await import('../stats/forecast.ts');
+    const F = await forecast();
+    const w = F.days.reduce((m, d) => (d.ratio > m.ratio ? d : m), F.days[0]);
+    const name = w ? new Date(w.day + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' }) : '';
+    return { key: 'forecast', ttl: 30 * 60_000, card: { kicker: 'Outage forecast', title: w && w.ratio >= 1.6 ? `${name} looks ${w.level === 'severe' ? 'bad' : 'busy'} for power outages` : 'Power outage forecast for the week ahead',
+      big: w ? `~${fmtN(Math.round(w.expected / 10) * 10)}` : '–', bigLabel: w ? `Con Edison outages expected ${name}` : '', lines: ['From the weather and NYISO demand forecasts'] } };
+  });
   r('/og/charts.png', async () => {
     const L = await live();
     return { key: 'charts', ttl: 30 * 60_000, card: { kicker: 'Charts', title: 'Power outages vs heat, storms and grid demand', big: fmtN(L.custOut), bigLabel: 'customers out right now', lines: ['Temperature · rain · wind · NYISO demand · NWS warnings'] } };

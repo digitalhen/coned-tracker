@@ -4,3 +4,4 @@ dist/
 *.log
 model/.venv/
 model/out/
+model/__pycache__/

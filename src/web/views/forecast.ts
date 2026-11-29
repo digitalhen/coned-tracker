@@ -1,0 +1,170 @@
+// Outage forecast page, in the tailodds style: a day strip, the chosen day's expected outages split into the normal
+// part and the extra from the weather, why, where, and how the model has done.
+import type { Request } from 'express';
+import { config } from '../../config.ts';
+import { fmtDate, fmtTime, nyParts } from '../../lib/time.ts';
+import { areaForecast, forecast, MODEL, type ForecastDay } from '../../stats/forecast.ts';
+import { live } from '../../stats/stats.ts';
+import { niceMax } from '../charts.ts';
+import { fmtN, html, raw, type Html } from '../html.ts';
+import { layout } from '../layout.ts';
+import { shareBar } from './parts.ts';
+
+const LEVEL: Record<ForecastDay['level'], string> = { low: 'Quiet', normal: 'Normal', high: 'High', severe: 'Very high' };
+const dayDate = (d: string) => new Date(d + 'T12:00:00Z');
+const dayName = (d: string, today: string) => (d === today ? 'Today' : fmtDate(dayDate(d), { weekday: 'short', timeZone: 'UTC' }));
+const r10 = (n: number) => (n >= 100 ? Math.round(n / 10) * 10 : Math.round(n));
+
+/** The 7-day strip, also used on the home page. */
+export function forecastStrip(days: ForecastDay[], opts: { selected?: string; link?: boolean } = {}): Html {
+  const today = days[0]?.day;
+  return html`<div class="fc-strip" role="list">${days.map((d) => {
+    const inner = html`<span class="d">${dayName(d.day, today)} <small>${fmtDate(dayDate(d.day), { month: 'short', day: 'numeric', timeZone: 'UTC' })}</small></span>
+      <span class="n">~${fmtN(r10(d.expected))}</span>
+      <span class="bar" aria-hidden="true"><i style="width:${Math.min(100, (d.normal / Math.max(d.expected, d.normal)) * 100).toFixed(0)}%"></i><b style="width:${Math.min(100, Math.max(0, (d.expected - d.normal) / Math.max(d.expected, d.normal)) * 100).toFixed(0)}%"></b></span>
+      <span class="r">${LEVEL[d.level]}${d.ratio >= 1.25 ? html` · ${d.ratio.toFixed(1)}×` : ''}</span>
+      <span class="w">${d.tmax != null ? `${Math.round(d.tmax)}°` : ''}${d.gust != null && d.gust >= 30 ? html` · <span title="Peak gusts">${Math.round(d.gust)} mph</span>` : ''}${d.snow >= 0.5 ? ` · ${d.snow.toFixed(0)}″ snow` : d.rain >= 0.25 ? ` · ${d.rain.toFixed(1)}″` : ''}</span>`;
+    return opts.link === false
+      ? html`<div role="listitem" class="lvl-${d.level}">${inner}</div>`
+      : html`<a role="listitem" class="lvl-${d.level}" href="/forecast?day=${d.day}" ${d.day === opts.selected ? raw('aria-current="date"') : ''}>${inner}</a>`;
+  })}</div>`;
+}
+
+/** Hourly bars: normal-day portion plus the extra from the weather, with what actually happened so far today. */
+function hourlyBars(d: ForecastDay): Html {
+  const W = 640, Hh = 170, L = 34, B = 22, T = 8, n = d.hours.length;
+  const max = niceMax(Math.max(4, ...d.hours.map((h) => Math.max(h.expected, h.actual ?? 0, h.normal))));
+  const bw = (W - L - 4) / n;
+  const y = (v: number) => T + (1 - v / max) * (Hh - T - B);
+  const nowH = Date.now();
+  const bars = d.hours.map((h, i) => {
+    const x = L + i * bw + 1, w = Math.max(1, bw - 2);
+    const norm = Math.min(h.normal, h.expected), extra = Math.max(0, h.expected - h.normal);
+    const past = h.ts.getTime() + 3600_000 <= nowH;
+    let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"${past ? ' opacity=".45"' : ''}><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
+    if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"${past ? ' opacity=".45"' : ''}/>`;
+    if (h.actual != null) s += `<rect x="${(x + w * 0.25).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.5).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--ink)"/>`;
+    return s;
+  }).join('');
+  const ticks = [0, max / 2, max].map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtN(v)}</text>`).join('');
+  const xt = d.hours.map((h, i) => [nyParts(h.ts).h, i] as const).filter(([hr]) => hr % 6 === 0)
+    .map(([hr, i]) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${Hh - 6}" text-anchor="middle">${hr === 0 ? '12am' : hr === 12 ? 'noon' : hr < 12 ? `${hr}am` : `${hr - 12}pm`}</text>`).join('');
+  return html`<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Expected outages by hour, normal part and extra from the weather">${raw(ticks + bars + xt)}</svg>
+    <div class="legend"><span><i style="background:var(--track)"></i>Normal for this day</span><span><i style="background:var(--orange)"></i>Extra from the weather</span>${d.partial ? html`<span><i style="background:var(--ink)"></i>Actually started so far</span>` : ''}</div>`;
+}
+
+function trackRecord(): Html {
+  const bt = MODEL.backtest;
+  const leads = [7, 6, 5, 4, 3, 2, 1];
+  const row = (ev: string, day: string, label: string) => {
+    const b = bt[ev];
+    return html`<tr><td>${label}<br><span class="s">${fmtN(b.actual[day] ?? 0)} actual</span></td>${leads.map((l) => {
+      const v = b[`lead${l}`]?.[day];
+      const ratio = v == null ? 0 : v / (MODEL.normal_by_dow[(dayDate(day).getUTCDay() + 6) % 7]);
+      return html`<td class="${ratio >= 3 ? 'hot2' : ratio >= 1.6 ? 'hot1' : ''}">${v == null ? '–' : fmtN(r10(v))}</td>`;
+    })}</tr>`;
+  };
+  const s = MODEL.skill, ev = MODEL.areas.eval;
+  return html`<section class="card" id="track-record">
+    <span class="lbl">Track record</span>
+    <h2>How far ahead it would have seen the big ones</h2>
+    <p class="small soft">We replayed the model, trained without these events, on the weather and NYISO demand forecasts that existed 1 to 7 days before. Outages expected that day:</p>
+    <div class="scroll-x"><table class="tbl fc-lead"><thead><tr><th>Day</th>${leads.map((l) => html`<th>${l} day${l > 1 ? 's' : ''} out</th>`)}</tr></thead><tbody>
+      ${row('windstorm', '2026-11-26', 'Nov 26 windstorm')}
+      ${row('windstorm', '2026-11-27', 'Nov 27, the day after')}
+      ${row('heatwave', '2026-07-02', 'Jul 2 heat wave')}
+      ${row('heatwave', '2026-07-03', 'Jul 3 heat wave')}
+    </tbody></table></div>
+    <p class="small soft">Shading marks 1.6× normal or more (darker, 3×). The windstorm first showed up 6 days ahead and was clear by 5. The heat wave showed up a full week out, though the model underestimated how bad it got: nothing like four days over 100°F was in its training data.</p>
+    <div class="grid cols-3 fc-kpis">
+      <div><b>${s.caught} of ${s.elevated_days}</b><span>days with 2× normal outages flagged, using that day's weather, with ${s.false_alarms} false alarms over ${s.days} days. Each month was scored by a model trained without it.</span></div>
+      <div><b>${Math.round(MODEL.within80 * 100)}%</b><span>of days landed inside the forecast range, which runs from ${MODEL.band.p10.toFixed(2)}× to ${MODEL.band.p90.toFixed(2)}× the central number.</span></div>
+      <div><b>${ev.windstorm.top10_model} of 10</b><span>of the windstorm's hardest-hit areas were in the model's top 10, against ${ev.windstorm.top10_base} using each area's usual share. In the heat wave it did no better than usual shares.</span></div>
+    </div>
+  </section>`;
+}
+
+export async function forecastPage(req: Request): Promise<string> {
+  const [L, F] = await Promise.all([live(), forecast()]);
+  const days = F.days;
+  if (!days.length) {
+    return layout({ title: 'Power outage forecast for New York · powerback', path: '/forecast', updatedAt: L.at, body: html`<main><section class="card"><p>The forecast is warming up. Check back in a few minutes.</p></section></main>` });
+  }
+  const today = days[0].day;
+  const sel = days.find((d) => d.day === req.query.day) ?? days[0];
+  const areas = areaForecast(sel);
+  const top = areas.slice(0, 12);
+  const worst = days.reduce((m, d) => (d.ratio > m.ratio ? d : m), days[0]);
+  const issued = new Date(F.issuedAt);
+  const label = sel.day === today ? 'Today' : fmtDate(dayDate(sel.day), { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const wdName = fmtDate(dayDate(sel.day), { weekday: 'long', timeZone: 'UTC' });
+
+  const hero = html`<span class="kicker">Outage forecast · Con Edison · next ${days.length} days</span>
+    <h1 style="font-size:30px;margin-top:4px">${worst.ratio >= 1.6 ? html`${worst.day === today ? 'Today' : fmtDate(dayDate(worst.day), { weekday: 'long', timeZone: 'UTC' })} looks ${worst.level === 'severe' ? 'bad' : 'busy'}: about ${fmtN(r10(worst.expected))} outages` : 'A normal week ahead for outages'}</h1>
+    <p>How many Con Edison outages we expect to start each day, and where, from the weather forecast and NYISO's electricity demand forecast. Issued ${fmtTime(issued)} ${fmtDate(issued, { weekday: 'short' })}.</p>`;
+
+  const drivers = sel.drivers.length ? html`<ul class="fc-why">${sel.drivers.map((d) => html`<li><span class="arrow ${d.dir}" aria-label="${d.dir === 'up' ? 'Raises' : 'Lowers'} outages">${d.dir === 'up' ? '↑' : '↓'}</span><span>${d.text}</span><b>${d.mult.toFixed(1)}×</b></li>`)}</ul>`
+    : html`<p class="small soft">Nothing in the forecast is pushing outages up or down much.</p>`;
+
+  const body = html`<main>
+    <section class="card flush" style="padding-bottom:12px">
+      ${forecastStrip(days, { selected: sel.day })}
+    </section>
+    <div class="grid cols-2">
+      <section class="card">
+        <span class="lbl">${label}${sel.partial ? ' · so far plus the rest of the day' : ''}</span>
+        <div class="fc-big"><b>~${fmtN(r10(sel.expected))}</b><span>Con Edison outages expected to start<br><span class="soft">likely ${fmtN(r10(sel.lo))}–${fmtN(r10(sel.hi))}</span></span></div>
+        <div class="apt-deltas">
+          <span class="chip ${sel.level === 'severe' ? 'bad' : sel.level === 'high' ? 'warn' : sel.level === 'low' ? 'good' : 'info'}">${sel.ratio >= 1.1 ? `${sel.ratio.toFixed(1)}× a normal ${wdName}` : sel.ratio <= 0.9 ? `Quieter than a normal ${wdName}` : `About a normal ${wdName}`} (${fmtN(Math.round(sel.normal))})</span>
+          ${sel.moved != null && Math.abs(sel.moved) >= 5 ? html`<span class="chip tag">${sel.moved > 0 ? '+' : '−'}${fmtN(Math.abs(Math.round(sel.moved)))} since yesterday's forecast</span>` : ''}
+          ${sel.partial && sel.observed != null ? html`<span class="chip tag">${fmtN(sel.observed)} so far</span>` : ''}
+        </div>
+        ${hourlyBars(sel)}
+      </section>
+      <section class="card">
+        <span class="lbl">Why</span>
+        <p class="small soft">${[sel.tmax != null ? `High ${Math.round(sel.tmax)}°F, low ${Math.round(sel.tmin ?? 0)}°F` : '', sel.gust != null ? `gusts to ${Math.round(sel.gust)} mph` : '', sel.snow >= 0.1 ? `${sel.snow.toFixed(1)} in snow` : `${sel.rain.toFixed(2)} in rain`, `NYC demand peak ${(sel.peakLoad / 1000).toFixed(1)} GW`].filter(Boolean).join(' · ')}
+          <span class="src">${sel.day === today ? 'Open-Meteo' : 'Open-Meteo forecast'} · ${sel.loadSrc === 'estimated' ? 'demand estimated from the weather (past NYISO\'s forecast)' : `NYISO load forecast${F.loadIssued ? `, issued ${fmtDate(dayDate(F.loadIssued), { month: 'short', day: 'numeric', timeZone: 'UTC' })}` : ''}`}</span></p>
+        <p class="small" style="margin:6px 0 0">What the model is weighing, as a multiple of a normal ${wdName}:</p>
+        ${drivers}
+      </section>
+    </div>
+
+    <section class="card" id="where">
+      <span class="lbl">Where</span>
+      <h2>${label}: where outages are likely</h2>
+      <div class="grid cols-2" style="align-items:start">
+        <div><div class="fc-map" data-fcmap data-day="${sel.day}" aria-label="Map of expected outages by area"></div>
+          <div class="legend" data-fclegend></div></div>
+        <div class="scroll-x"><table class="tbl"><thead><tr><th>Area</th><th class="r">Expected</th><th class="r">vs normal</th></tr></thead><tbody>
+          ${top.map((a) => html`<tr><td><a href="/area/${a.layer}/${a.id}">${a.name}</a><br><span class="s">${a.label}</span></td><td class="r num">${a.expected >= 10 ? fmtN(Math.round(a.expected)) : a.expected.toFixed(1)}</td><td class="r num ${a.ratio >= 1.6 ? 'up' : ''}">${a.ratio.toFixed(1)}×</td></tr>`)}
+        </tbody></table></div>
+      </div>
+      <p class="small soft">Each neighborhood takes a different share of outages depending on the weather. Wind hits places with overhead wires and big trees (Westchester, Staten Island, eastern Queens) much harder. In heat, the July heat wave fell hardest on Ozone Park, Howard Beach, Staten Island's North Shore and New Rochelle. We split ${label === 'Today' ? 'today' : 'the day'}'s forecast by its mix of weather and spread each part using those shares. The wind shares were tested on the November storm. Heat geography comes mostly from one event, so treat it as a rough guide.</p>
+    </section>
+
+    ${trackRecord()}
+
+    <section class="card soft-card">
+      <h2>How this works</h2>
+      <p class="small soft">A Poisson model of new Con Edison outages per hour, trained on ${fmtN(MODEL.trained.hours)} hours of outage-map data since February ${new Date(MODEL.trained.from).getFullYear()}. Its inputs are temperature, feels-like, rain, snow and wind gusts (each also over the last 3, 24 and 72 hours), NYC electricity demand, the hour and the weekend. Each weather term is zero in mild weather and grows past a level where the grid starts to struggle, so the model can see further than the worst day it has trained on. "Normal" is the median day for that weekday. Ranges cover 80% of past days. Beyond NYISO's 6-day demand forecast, demand is estimated from the weather. Model version ${MODEL.version}. <a href="/charts">See outages against weather and demand →</a></p>
+      ${shareBar('/forecast', 'Power outage forecast for New York City and Westchester')}
+    </section>
+  </main>`;
+
+  const jsonld = [{ '@type': 'Dataset', name: 'Con Edison power outage forecast', description: 'Expected new Con Edison power outages per day for the next week, from weather and NYISO demand forecasts.', url: `${config.siteUrl}/forecast`,
+    temporalCoverage: `${days[0].day}/${days[days.length - 1].day}`, creator: { '@id': `${config.siteUrl}/#org` }, isAccessibleForFree: true }];
+  return layout({ title: 'Power outage forecast for NYC and Westchester · powerback', description: `Expected Con Edison outages for the next ${days.length} days, why, and which neighborhoods are most at risk. ${worst.ratio >= 1.6 ? `${fmtDate(dayDate(worst.day), { weekday: 'long', timeZone: 'UTC' })}: about ${fmtN(r10(worst.expected))} outages expected.` : ''}`,
+    path: '/forecast', canonical: '/forecast', updatedAt: L.at, hero, body, maps: true, scripts: ['/static/forecast.js'], image: '/og/forecast.png', jsonld });
+}
+
+/** JSON for the forecast map and API users. */
+export async function forecastJson(day?: string) {
+  const F = await forecast();
+  const sel = F.days.find((d) => d.day === day) ?? F.days[0];
+  return {
+    issuedAt: F.issuedAt, loadIssued: F.loadIssued, model: F.model,
+    days: F.days.map(({ hours, ...d }) => ({ ...d, hours: hours.map((h) => ({ t: h.ts, expected: +h.expected.toFixed(2), normal: +h.normal.toFixed(2), actual: h.actual })) })),
+    areas: sel ? areaForecast(sel).map((a) => ({ key: a.key, layer: a.layer, id: a.id, name: a.name, expected: +a.expected.toFixed(2), normal: +a.normal.toFixed(2), ratio: +a.ratio.toFixed(2) })) : [],
+  };
+}

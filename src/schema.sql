@@ -172,3 +172,13 @@ CREATE TABLE IF NOT EXISTS pb_alerts (
   starts TIMESTAMPTZ NOT NULL, ends TIMESTAMPTZ NOT NULL, ugcs TEXT[] NOT NULL
 );
 CREATE INDEX IF NOT EXISTS pb_alerts_time ON pb_alerts (starts, ends);
+-- NYISO day-ahead load forecast (isolf): the newest issue for each hour.
+CREATE TABLE IF NOT EXISTS pb_load_forecast (
+  ts TIMESTAMPTZ NOT NULL, zone TEXT NOT NULL, mw REAL NOT NULL, issued DATE NOT NULL, PRIMARY KEY (ts, zone)
+);
+-- Every published daily outage forecast, so the site can show how a forecast moved and score itself later.
+CREATE TABLE IF NOT EXISTS pb_forecast_log (
+  issued_at TIMESTAMPTZ NOT NULL, day DATE NOT NULL, expected REAL NOT NULL, lo REAL NOT NULL, hi REAL NOT NULL, normal REAL NOT NULL,
+  PRIMARY KEY (issued_at, day)
+);
+CREATE INDEX IF NOT EXISTS pb_forecast_log_day ON pb_forecast_log (day, issued_at);
