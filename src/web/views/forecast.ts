@@ -50,7 +50,7 @@ export function forecastModule(days: ForecastDay[]): Html {
 }
 
 /** Hourly bars: normal-day portion plus the extra from the weather, with what actually happened so far today. */
-function hourlyBars(d: ForecastDay): Html {
+function hourlyBars(d: ForecastDay, revealed = false): Html {
   const W = 640, Hh = 170, L = 34, B = 22, T = 8, n = d.hours.length;
   const max = niceMax(Math.max(4, ...d.hours.map((h) => Math.max(h.expected, h.actual ?? 0, h.normal))));
   const bw = (W - L - 4) / n;
@@ -62,14 +62,14 @@ function hourlyBars(d: ForecastDay): Html {
     const past = h.ts.getTime() + 3600_000 <= nowH;
     let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
     if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"/>`;
-    if (h.actual != null) s += `<rect x="${(x + w * 0.25).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.5).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--ink)"/>`;
+    if (h.actual != null) s += `<rect x="${(x + w * 0.25).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.5).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--blue)"><title>${fmtTime(h.ts)}: ${h.actual} started</title></rect>`;
     return s;
   }).join('');
   const ticks = [0, max / 2, max].map((v) => `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--border)"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${fmtN(v)}</text>`).join('');
   const xt = d.hours.map((h, i) => [nyParts(h.ts).h, i] as const).filter(([hr]) => hr % 6 === 0)
     .map(([hr, i]) => `<text x="${(L + i * bw + bw / 2).toFixed(1)}" y="${Hh - 6}" text-anchor="middle">${hr === 0 ? '12am' : hr === 12 ? 'noon' : hr < 12 ? `${hr}am` : `${hr - 12}pm`}</text>`).join('');
   return html`<svg class="chart" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Expected outages by hour, normal part and extra from the weather">${raw(ticks + bars + xt)}</svg>
-    <div class="legend"><span><i style="background:var(--track)"></i>Normal for this day</span><span><i style="background:var(--orange)"></i>Extra from the weather</span>${d.partial ? html`<span><i style="background:var(--ink)"></i>Actually started so far</span>` : ''}</div>`;
+    <div class="legend"><span><i style="background:var(--track)"></i>Normal for this day</span><span><i style="background:var(--orange)"></i>Extra from the weather</span>${d.partial || revealed ? html`<span><i style="background:var(--blue)"></i>Actually started${d.partial && !revealed ? ' so far' : ''}</span>` : ''}</div>`;
 }
 
 function trackRecord(): Html {
@@ -130,6 +130,15 @@ export async function forecastPage(req: Request): Promise<string> {
   const sel = days.find((d) => d.day === req.query.day) ?? days[0];
   const areas = areaForecast(sel);
   const actual = reveal ? await actualByDay(days[0].day, days[days.length - 1].day) : undefined;
+  // What happened, hour by hour, for the selected day (blue bars over the forecast).
+  let revealedSel: ForecastDay | null = null;
+  if (reveal) {
+    const hrs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 AND first_seen < $2 GROUP BY 1`,
+      [sel.hours[0].ts, new Date(sel.hours[sel.hours.length - 1].ts.getTime() + 3600_000)]);
+    const by = new Map(hrs.map((r) => [new Date(r.h).getTime(), r.n as number]));
+    const nowT = Date.now();
+    revealedSel = { ...sel, hours: sel.hours.map((h) => ({ ...h, actual: h.ts.getTime() <= nowT ? by.get(h.ts.getTime()) ?? 0 : null })) };
+  }
   const top = areas.slice(0, 12);
   const worst = days.reduce((m, d) => (d.ratio > m.ratio ? d : m), days[0]);
   const issued = new Date(F.issuedAt);
@@ -160,7 +169,7 @@ export async function forecastPage(req: Request): Promise<string> {
           ${sel.moved != null && Math.abs(sel.moved) >= 5 ? html`<span class="chip tag">${sel.moved > 0 ? '+' : '−'}${fmtN(Math.abs(Math.round(sel.moved)))} since yesterday's forecast</span>` : ''}
           ${sel.partial && sel.observed != null ? html`<span class="chip tag">${fmtN(sel.observed)} so far</span>` : ''}
         </div>
-        ${hourlyBars(sel)}
+        ${hourlyBars(revealedSel ?? sel, !!revealedSel)}
       </section>
       <section class="card">
         <span class="lbl">Why</span>
