@@ -15,7 +15,7 @@
 
     function build() {
       if (plot) { plot.destroy(); plot = null; }
-      var all = data.history.concat(data.days), t = [], normal = [], expected = [], actual = [], dayStarts = [];
+      var all = data.history.slice(-1).concat(data.days), t = [], normal = [], expected = [], actual = [], dayStarts = [];
       all.forEach(function (d) {
         dayStarts.push({ t: d.hours[0].t, d: d });
         d.hours.forEach(function (h) { t.push(h.t); normal.push(h.normal); expected.push(h.expected); actual.push(h.actual); });

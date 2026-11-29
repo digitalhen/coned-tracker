@@ -12,23 +12,27 @@ import { layout } from '../layout.ts';
 import { shareBar } from './parts.ts';
 
 const LEVEL: Record<ForecastDay['level'], string> = { low: 'Quiet', normal: 'Normal', high: 'High', severe: 'Very high' };
+const levelFor = (x: number): ForecastDay['level'] => { const r = Math.round(x * 10) / 10; return r >= 3 ? 'severe' : r >= 1.6 ? 'high' : r <= 0.75 ? 'low' : 'normal'; };
 const dayDate = (d: string) => new Date(d + 'T12:00:00Z');
 const dayName = (d: string, today: string) => (d === today ? 'Today' : fmtDate(dayDate(d), { weekday: 'short', timeZone: 'UTC' }));
 const r10 = (n: number) => (n >= 100 ? Math.round(n / 10) * 10 : Math.round(n));
 
 /** The 7-day strip, also used on the home page. */
-export function forecastStrip(days: ForecastDay[], opts: { selected?: string; link?: boolean; qs?: string; actual?: Map<string, number> } = {}): Html {
-  const today = days[0]?.day;
-  return html`<div class="fc-strip" role="list">${days.map((d) => {
+export function forecastStrip(days: ForecastDay[], opts: { selected?: string; link?: boolean; qs?: string; actual?: Map<string, number>; today?: string } = {}): Html {
+  const today = opts.today ?? days[0]?.day;
+  return html`<div class="fc-strip" role="list">${days.map((fd) => {
+    // Past days show what actually happened.
+    const past = fd.day < today && fd.observed != null;
+    const d = past ? { ...fd, expected: fd.observed!, ratio: fd.observed! / fd.normal, level: levelFor(fd.observed! / fd.normal) } : fd;
     const inner = html`<span class="d">${dayName(d.day, today)} <small>${fmtDate(dayDate(d.day), { month: 'short', day: 'numeric', timeZone: 'UTC' })}</small></span>
-      <span class="n">~${fmtN(r10(d.expected))}</span>
+      <span class="n">${past ? fmtN(d.expected) : html`~${fmtN(r10(d.expected))}`}</span>
       <span class="bar" aria-hidden="true"><i style="width:${Math.min(100, (d.normal / Math.max(d.expected, d.normal)) * 100).toFixed(0)}%"></i><b style="width:${Math.min(100, Math.max(0, (d.expected - d.normal) / Math.max(d.expected, d.normal)) * 100).toFixed(0)}%"></b></span>
-      <span class="r">${LEVEL[d.level]}${d.ratio >= 1.25 ? html` · ${d.ratio.toFixed(1)}×` : ''}</span>
-      ${opts.actual?.has(d.day) ? html`<span class="act">Actual ${fmtN(opts.actual.get(d.day)!)}</span>` : ''}
+      <span class="r">${past ? 'Started · ' : ''}${LEVEL[d.level]}${d.ratio >= 1.25 ? html` · ${d.ratio.toFixed(1)}×` : ''}</span>
+      ${!past && opts.actual?.has(d.day) ? html`<span class="act">Actual ${fmtN(opts.actual.get(d.day)!)}</span>` : ''}
       <span class="w">${d.tmax != null ? `${Math.round(d.tmax)}°` : ''}${d.gust != null && d.gust >= 30 ? html` · <span title="Peak gusts">${Math.round(d.gust)} mph</span>` : ''}${d.snow >= 0.5 ? ` · ${d.snow.toFixed(0)}″ snow` : d.rain >= 0.25 ? ` · ${d.rain.toFixed(1)}″` : ''}</span>`;
     return opts.link === false
-      ? html`<div role="listitem" class="lvl-${d.level}">${inner}</div>`
-      : html`<a role="listitem" class="lvl-${d.level}" href="/forecast?day=${d.day}${opts.qs ?? ''}" ${d.day === opts.selected ? raw('aria-current="date"') : ''}>${inner}</a>`;
+      ? html`<div role="listitem" class="lvl-${d.level}${past ? ' past' : ''}">${inner}</div>`
+      : html`<a role="listitem" class="lvl-${d.level}${past ? ' past' : ''}" href="/forecast?day=${d.day}${opts.qs ?? ''}" ${d.day === opts.selected ? raw('aria-current="date"') : ''}>${inner}</a>`;
   })}</div>`;
 }
 
@@ -129,12 +133,14 @@ export async function forecastPage(req: Request): Promise<string> {
     return layout({ title: 'Power outage forecast for New York · powerback', path: '/forecast', updatedAt: L.at, body: html`<main><section class="card"><p>The forecast is warming up. Check back in a few minutes.</p></section></main>` });
   }
   const today = days[0].day;
-  const sel = days.find((d) => d.day === req.query.day) ?? days[0];
+  const past2 = F.history.slice(-2);
+  const sel = [...past2, ...days].find((d) => d.day === req.query.day) ?? days[0];
+  const selPast = sel.day < today;
   const areas = areaForecast(sel);
   const actual = reveal ? await actualByDay(days[0].day, days[days.length - 1].day) : undefined;
   // What happened, hour by hour, for the selected day (blue bars over the forecast).
   let revealedSel: ForecastDay | null = null;
-  if (reveal) {
+  if (reveal || selPast) {
     const hrs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 AND first_seen < $2 GROUP BY 1`,
       [sel.hours[0].ts, new Date(sel.hours[sel.hours.length - 1].ts.getTime() + 3600_000)]);
     const by = new Map(hrs.map((r) => [new Date(r.h).getTime(), r.n as number]));
@@ -158,15 +164,17 @@ export async function forecastPage(req: Request): Promise<string> {
 
   const body = html`<main>
     <section class="card flush" style="padding-bottom:12px">
-      ${forecastStrip(days, { selected: sel.day, qs, actual })}
+      ${forecastStrip([...past2, ...days], { selected: sel.day, qs, actual, today })}
       <p class="small muted" style="margin:8px 2px 0">Compared with a normal day of the same weekday: <b>Quiet</b> 0.75× or less · <b>Normal</b> · <b style="color:var(--orange-fg)">High</b> 1.6× or more · <b style="color:var(--bad-fg)">Very high</b> 3× or more.</p>
     </section>
     <div class="grid cols-2">
       <section class="card">
         <span class="lbl">${label}${sel.partial ? ' · so far plus the rest of the day' : ''}</span>
-        <div class="fc-big"><b>~${fmtN(r10(sel.expected))}</b><span>Con Edison outages expected to start<br><span class="soft">likely ${fmtN(r10(sel.lo))}–${fmtN(r10(sel.hi))}</span></span></div>
+        ${selPast ? html`<div class="fc-big"><b>${fmtN(sel.observed!)}</b><span>Con Edison outages started<br><span class="soft">the weather that day pointed to ~${fmtN(r10(sel.expected))}</span></span></div>`
+          : html`<div class="fc-big"><b>~${fmtN(r10(sel.expected))}</b><span>Con Edison outages expected to start<br><span class="soft">likely ${fmtN(r10(sel.lo))}–${fmtN(r10(sel.hi))}</span></span></div>`}
         <div class="apt-deltas">
-          <span class="chip ${sel.level === 'severe' ? 'bad' : sel.level === 'high' ? 'warn' : sel.level === 'low' ? 'good' : 'info'}">${sel.ratio >= 1.1 ? `${sel.ratio.toFixed(1)}× a normal ${wdName}` : sel.ratio <= 0.9 ? `Quieter than a normal ${wdName}` : `About a normal ${wdName}`} (${fmtN(Math.round(sel.normal))})</span>
+          ${(() => { const r = selPast ? sel.observed! / sel.normal : sel.ratio, lv = selPast ? levelFor(r) : sel.level;
+            return html`<span class="chip ${lv === 'severe' ? 'bad' : lv === 'high' ? 'warn' : lv === 'low' ? 'good' : 'info'}">${r >= 1.1 ? `${r.toFixed(1)}× a normal ${wdName}` : r <= 0.9 ? `Quieter than a normal ${wdName}` : `About a normal ${wdName}`} (${fmtN(Math.round(sel.normal))})</span>`; })()}
           ${sel.moved != null && Math.abs(sel.moved) >= 5 ? html`<span class="chip tag">${sel.moved > 0 ? '+' : '−'}${fmtN(Math.abs(Math.round(sel.moved)))} since yesterday's forecast</span>` : ''}
           ${sel.partial && sel.observed != null ? html`<span class="chip tag">${fmtN(sel.observed)} so far</span>` : ''}
         </div>

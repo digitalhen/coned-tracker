@@ -27,7 +27,7 @@ export type In = { ts: Date; temp: number | null; feels: number | null; precip: 
 
 /** Hourly inputs from 4 days back (rolling windows need them) to the end of the weather forecast. */
 async function inputs(now: Date) {
-  const from = new Date(Math.floor(now.getTime() / H) * H - 4 * 24 * H);
+  const from = new Date(Math.floor(now.getTime() / H) * H - 6 * 24 * H);
   const [wx, la, lf] = await Promise.all([
     q(`SELECT ts, temp_f, feels_f, precip_in, snow_in, gust_mph, forecast FROM pb_weather_hourly WHERE ts >= $1 ORDER BY ts`, [from]),
     q(`SELECT date_trunc('hour', ts) ts, avg(mw) mw FROM pb_load WHERE zone='nyc' AND ts >= $1 GROUP BY 1`, [from]),
@@ -157,7 +157,7 @@ export async function forecast(now = new Date(), opts: { asOf?: boolean } = {}) 
     const today = nyDayKey(now);
     const p = nyParts(now);
     const midnight = nyDate(p.y, p.m, p.d);
-    const yp = nyParts(new Date(midnight.getTime() - 12 * H));
+    const yp = nyParts(new Date(midnight.getTime() - 36 * H)); // two days back
     const ymid = nyDate(yp.y, yp.m, yp.d), yday = nyDayKey(ymid);
     const obs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 AND first_seen < $2 GROUP BY 1`, [ymid, now]);
     const obsBy = new Map(obs.map((r) => [new Date(r.h).getTime(), r.n]));

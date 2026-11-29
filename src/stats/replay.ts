@@ -42,7 +42,7 @@ async function isolfIssued(day: string): Promise<{ map: Map<number, number>; iss
 }
 
 export async function replayInputs(asOf: Date): Promise<{ rows: In[]; loadIssued: string | null }> {
-  const from = new Date(Math.floor(asOf.getTime() / H) * H - 4 * 24 * H);
+  const from = new Date(Math.floor(asOf.getTime() / H) * H - 6 * 24 * H);
   const to = new Date(asOf.getTime() + 8 * 24 * H);
   const [wx, la, arch, lf] = await Promise.all([
     q(`SELECT ts, temp_f, feels_f, precip_in, snow_in, gust_mph FROM pb_weather_hourly WHERE ts >= $1 AND ts < $2 AND NOT forecast`, [from, asOf]),

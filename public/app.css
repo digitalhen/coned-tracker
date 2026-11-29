@@ -393,3 +393,5 @@ td.up { color: var(--orange-fg); font-weight: 600; }
 .fc-hover .hit.on { fill: var(--ink); fill-opacity: .07; }
 .fc-tip { position: absolute; top: -6px; transform: translateY(-100%); pointer-events: none; z-index: 5; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 4px 14px rgba(0,0,0,.18); white-space: nowrap; }
 .fc-tip i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+.fc-strip > .past { opacity: .85; border-style: dashed; border-color: var(--border); }
+.fc-strip > .past[aria-current="date"] { border-style: solid; border-color: var(--ink); opacity: 1; }
