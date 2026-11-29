@@ -35,7 +35,7 @@ export async function refreshWeatherHourly(start = '2026-02-15') {
 }
 
 /** Minimal zip reader: returns each file's text (stored or deflated entries only). */
-function unzip(buf: Buffer): Map<string, string> {
+export function unzip(buf: Buffer): Map<string, string> {
   const out = new Map<string, string>();
   let eocd = buf.length - 22;
   while (eocd >= 0 && buf.readUInt32LE(eocd) !== 0x06054b50) eocd--;

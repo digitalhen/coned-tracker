@@ -23,7 +23,7 @@ export const MODEL: Model = JSON.parse(fs.readFileSync(path.resolve('data/model/
 const H = 3600_000;
 const GROUP_NAMES: Record<string, string> = { demand: 'Electricity demand', heat: 'Heat', wind: 'Wind', rain: 'Rain', winter: 'Snow and cold' };
 
-type In = { ts: Date; temp: number | null; feels: number | null; precip: number | null; snow: number | null; gust: number | null; load: number | null; wxForecast: boolean; loadSrc: 'actual' | 'forecast' | 'none' };
+export type In = { ts: Date; temp: number | null; feels: number | null; precip: number | null; snow: number | null; gust: number | null; load: number | null; wxForecast: boolean; loadSrc: 'actual' | 'forecast' | 'none' };
 
 /** Hourly inputs from 4 days back (rolling windows need them) to the end of the weather forecast. */
 async function inputs(now: Date) {
@@ -134,28 +134,32 @@ export type ForecastDay = {
 
 const levelOf = (r: number): ForecastDay['level'] => (r >= 3 ? 'severe' : r >= 1.6 ? 'high' : r <= 0.75 ? 'low' : 'normal');
 
-function driverText(g: string, d: { tmax: number | null; tmin: number | null; gust: number | null; rain: number; snow: number; peakLoad: number; loadSrc: string }, up: boolean) {
+function driverText(g: string, d: { tmax: number | null; tmin: number | null; gust: number | null; rain: number; rainPrior: number; snow: number; peakLoad: number; loadSrc: string }, up: boolean) {
   const src = d.loadSrc === 'forecast' ? 'NYISO forecast' : d.loadSrc === 'actual' ? 'NYISO' : 'estimated from the weather';
   switch (g) {
     case 'demand': return up ? `NYC demand peaking near ${(d.peakLoad / 1000).toFixed(1)} GW (${src})` : `Light demand, about ${(d.peakLoad / 1000).toFixed(1)} GW at peak (${src})`;
     case 'heat': return `High of ${Math.round(d.tmax ?? 0)}°F${d.tmin != null && d.tmin >= 72 ? `, staying above ${Math.round(d.tmin)}°F overnight` : ''}, after the last few days' heat`;
     case 'wind': return `Gusts up to ${Math.round(d.gust ?? 0)} mph`;
-    case 'rain': return `${d.rain >= 0.1 ? d.rain.toFixed(1) : 'Some'} inches of rain over the day and the 2 days before`;
+    case 'rain':
+      if (d.rain >= 0.1) return `${d.rain.toFixed(1)} in of rain${d.rainPrior >= 0.25 ? `, on top of ${d.rainPrior.toFixed(1)} in over the 2 days before` : ''}`;
+      if (d.rainPrior >= 0.25) return `Ground still wet: ${d.rainPrior.toFixed(1)} in of rain over the 2 days before${d.rain >= 0.01 ? `, a little more today` : ''}`;
+      return 'Showers';
     case 'winter': return d.snow >= 0.5 ? `${d.snow.toFixed(1)} inches of snow` : 'Cold, below freezing';
     default: return GROUP_NAMES[g] ?? g;
   }
 }
 
-export async function forecast(now = new Date()) {
-  return cached('forecast', 10 * 60_000, async () => {
-    const { rows, loadIssued } = await inputs(now);
+/** The live forecast, or with `asOf`, a replay built only from forecasts that existed at that moment. */
+export async function forecast(now = new Date(), opts: { asOf?: boolean } = {}) {
+  return cached(opts.asOf ? `forecast:asof:${now.toISOString()}` : 'forecast', opts.asOf ? 24 * 3600_000 : 10 * 60_000, async () => {
+    const { rows, loadIssued } = opts.asOf ? await (await import('./replay.ts')).replayInputs(now) : await inputs(now);
     const feats = features(rows);
     const today = nyDayKey(now);
     const p = nyParts(now);
     const midnight = nyDate(p.y, p.m, p.d);
     const yp = nyParts(new Date(midnight.getTime() - 12 * H));
     const ymid = nyDate(yp.y, yp.m, yp.d), yday = nyDayKey(ymid);
-    const obs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 GROUP BY 1`, [ymid]);
+    const obs = await q(`SELECT date_trunc('hour', first_seen) h, count(*)::int n FROM pb_episodes WHERE utility='coned' AND first_seen >= $1 AND first_seen < $2 GROUP BY 1`, [ymid, now]);
     const obsBy = new Map(obs.map((r) => [new Date(r.h).getTime(), r.n]));
     const nowH = Math.floor(now.getTime() / H) * H;
 
@@ -174,7 +178,7 @@ export async function forecast(now = new Date()) {
       byDay.set(day, d);
     });
 
-    const logged = await q(`SELECT DISTINCT ON (day) day::text, expected FROM pb_forecast_log WHERE issued_at <= $1 AND day >= $2::date ORDER BY day, issued_at DESC`, [new Date(now.getTime() - 24 * H), today]).catch(() => []);
+    const logged = opts.asOf ? [] : await q(`SELECT DISTINCT ON (day) day::text, expected FROM pb_forecast_log WHERE issued_at <= $1 AND day >= $2::date ORDER BY day, issued_at DESC`, [new Date(now.getTime() - 24 * H), today]).catch(() => []);
     const prev = new Map(logged.map((r) => [r.day, Number(r.expected)]));
 
     const days: ForecastDay[] = [], history: ForecastDay[] = [];
@@ -197,7 +201,7 @@ export async function forecast(now = new Date()) {
       };
       const drivers: Driver[] = Object.keys(MODEL.areas.groups).map((g) => {
         const mult = expected / Math.max(1e-6, without(g));
-        return { group: g, label: GROUP_NAMES[g], mult, dir: (mult >= 1 ? 'up' : 'down') as Driver['dir'], text: driverText(g, { ...info, rain: g === 'rain' ? rain72 : info.rain }, mult >= 1) };
+        return { group: g, label: GROUP_NAMES[g], mult, dir: (mult >= 1 ? 'up' : 'down') as Driver['dir'], text: driverText(g, { ...info, rainPrior: Math.max(0, rain72 - info.rain) }, mult >= 1) };
       }).filter((x) => x.mult >= 1.1 || x.mult <= 0.9).sort((a, b) => Math.abs(Math.log(b.mult)) - Math.abs(Math.log(a.mult)));
       const isToday = day === today;
       const isPast = day < today;
@@ -211,7 +215,7 @@ export async function forecast(now = new Date()) {
         regimes: Object.fromEntries(Object.entries(d.regimes).map(([g, v]) => [g, (v / expected) * exp])), hours: d.hours,
         moved: prev.has(day) ? exp - prev.get(day)! : null });
     }
-    const issuedAt = (await kvGet<string>('forecast:wx_at')) ?? now.toISOString();
+    const issuedAt = opts.asOf ? now.toISOString() : (await kvGet<string>('forecast:wx_at')) ?? now.toISOString();
     return { issuedAt, loadIssued, model: { version: MODEL.version, trained: MODEL.trained }, days, history };
   });
 }

@@ -109,7 +109,7 @@ export function createApp() {
   }));
   app.get('/charts', page((req) => chartsPage(req)));
   app.get('/forecast', page((req) => forecastPage(req)));
-  app.get('/api/forecast.json', route(async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json(await forecastJson(typeof req.query.day === 'string' ? req.query.day : undefined)); }));
+  app.get('/api/forecast.json', route(async (req, res) => { res.set('Cache-Control', 'public, max-age=300'); res.json(await forecastJson(typeof req.query.day === 'string' ? req.query.day : undefined, typeof req.query.asof === 'string' ? req.query.asof : undefined)); }));
   const fcGeo = Object.fromEntries(MODEL.areas.keys.map((k) => { const [l, id] = k.split(':'); const d = DISTRICTS[l as 'cb' | 'town']?.find((x) => x.id === id); return [k, d?.encoded]; }).filter(([, e]) => e));
   app.get('/api/forecast-geo.json', route(async (_req, res) => { res.set('Cache-Control', 'public, max-age=86400'); res.json(fcGeo); }));
   app.get('/api/series.json', route(async (req, res) => {

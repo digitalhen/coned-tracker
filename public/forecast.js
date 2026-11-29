@@ -18,7 +18,7 @@
   var legend = document.querySelector('[data-fclegend]');
   if (legend) legend.innerHTML = '<span class="lbl">vs a normal day</span>' + ramp.map(function (c, i) { return '<span><i class="sw" style="background:' + c + ';border:1px solid var(--border)"></i>' + LABELS[i] + '</span>'; }).join('');
   map.on('load', function () {
-    Promise.all([fetch('/api/forecast.json?day=' + encodeURIComponent(el.dataset.day)).then(function (r) { return r.json(); }), fetch('/api/forecast-geo.json').then(function (r) { return r.json(); })]).then(function (res) {
+    Promise.all([fetch('/api/forecast.json?day=' + encodeURIComponent(el.dataset.day) + (el.dataset.asof ? '&asof=' + encodeURIComponent(el.dataset.asof) : '')).then(function (r) { return r.json(); }), fetch('/api/forecast-geo.json').then(function (r) { return r.json(); })]).then(function (res) {
       var areas = res[0].areas, geo = res[1];
       var fc = { type: 'FeatureCollection', features: areas.filter(function (a) { return geo[a.key]; }).map(function (a) {
         var cls = 0; while (cls < 4 && a.ratio >= BREAKS[cls]) cls++;

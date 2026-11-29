@@ -384,3 +384,7 @@ td.up { color: var(--orange-fg); font-weight: 600; }
 .fcchart .fc-strip .n { font-size: 15px; }
 .fcchart .fc-strip .r { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 520px) { .fcchart .fc-strip .d small, .fcchart .fc-strip .r { display: none; } .fcchart .fc-strip .n { font-size: 13px; } }
+.replay-banner { margin: 0 0 12px; padding: 9px 12px; border-radius: 10px; background: var(--blue-soft); color: var(--blue-deep); font-size: 13.5px; }
+.replay-banner a { color: inherit; font-weight: 600; }
+.fc-strip .act { font-size: 12px; font-weight: 700; color: var(--blue-deep); }
+.replay-actual { margin: 0; padding: 6px 10px; border-radius: 8px; background: var(--blue-soft); color: var(--blue-deep); font-size: 14px; }
