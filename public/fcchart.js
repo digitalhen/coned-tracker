@@ -54,10 +54,12 @@
         ],
         series: [
           { value: function (u, v) { return v == null ? '–' : new Date(v * 1000).toLocaleString('en-US', { timeZone: TZ, weekday: 'short', hour: 'numeric' }); } },
-          { label: 'Normal for that hour', scale: 'n', stroke: track, fill: track + '99', width: 1, paths: uPlot.paths.stepped({ align: 1 }), points: { show: false }, value: function (u, v) { return f1(v); } },
-          { label: 'Expected', scale: 'n', stroke: orange, fill: orange + '26', width: 2, points: { show: false }, value: function (u, v) { return f1(v); } },
+          { label: 'Normal for that hour', scale: 'n', stroke: track, fill: track, width: 1, points: { show: false }, value: function (u, v) { return f1(v); } },
+          { label: 'Expected', scale: 'n', stroke: orange, width: 2.2, points: { show: false }, value: function (u, v) { return f1(v); } },
           { label: 'Started', scale: 'n', stroke: css('--blue') || ink, fill: (css('--blue') || ink) + 'B3', width: 0, paths: uPlot.paths.bars({ size: [0.7, 10] }), points: { show: false }, value: function (u, v) { return v == null ? '–' : v; } },
         ],
+        // Solid fill only for the extra above a normal day.
+        bands: [{ series: [2, 1], fill: orange }],
         cursor: { drag: { x: false, y: false }, points: { size: 6 } },
         legend: { live: true, mount: function (self, el) { legendEl.innerHTML = ''; legendEl.appendChild(el); } },
         plugins: [nowPlugin],

@@ -60,8 +60,8 @@ function hourlyBars(d: ForecastDay): Html {
     const x = L + i * bw + 1, w = Math.max(1, bw - 2);
     const norm = Math.min(h.normal, h.expected), extra = Math.max(0, h.expected - h.normal);
     const past = h.ts.getTime() + 3600_000 <= nowH;
-    let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"${past ? ' opacity=".45"' : ''}><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
-    if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"${past ? ' opacity=".45"' : ''}/>`;
+    let s = `<rect x="${x.toFixed(1)}" y="${y(norm).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(0) - y(norm)).toFixed(1)}" fill="var(--track)"><title>${fmtTime(h.ts)}: ~${h.expected.toFixed(1)} expected, ${h.normal.toFixed(1)} normal</title></rect>`;
+    if (extra > 0.05) s += `<rect x="${x.toFixed(1)}" y="${y(norm + extra).toFixed(1)}" width="${w.toFixed(1)}" height="${(y(norm) - y(norm + extra)).toFixed(1)}" fill="var(--orange)"/>`;
     if (h.actual != null) s += `<rect x="${(x + w * 0.25).toFixed(1)}" y="${y(h.actual).toFixed(1)}" width="${(w * 0.5).toFixed(1)}" height="${(y(0) - y(h.actual)).toFixed(1)}" fill="var(--ink)"/>`;
     return s;
   }).join('');
